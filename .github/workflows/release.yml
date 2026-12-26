@@ -43,18 +43,12 @@ jobs:
           cargo test
           cargo build --release
 
-      - name: Prepare release artifacts & SHA-256 checksums
+      - name: Prepare release artifacts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release | Out-Null
           Copy-Item "plugin/dist/steam-roulette.star" "release/steam-roulette.star"
           Copy-Item "installer/target/release/SteamRoulette-Setup.exe" "release/SteamRoulette-Setup.exe"
-          $lines = Get-ChildItem "release" | Sort-Object Name | ForEach-Object {
-            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$h  $($_.Name)"
-          }
-          [System.IO.File]::WriteAllLines((Resolve-Path "release").Path + "\SHA256SUMS.txt", $lines)
-          Get-Content "release/SHA256SUMS.txt"
 
       - name: Generate build provenance attestations
         uses: actions/attest-build-provenance@v2
@@ -76,4 +70,3 @@ jobs:
           files: |
             release/SteamRoulette-Setup.exe
             release/steam-roulette.star
-            release/SHA256SUMS.txt
