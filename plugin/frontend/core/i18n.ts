@@ -1,0 +1,311 @@
+import type { FilterMode, LanguagePref, ResolvedLanguage, ReviewTier } from './types.ts';
+
+export interface Strings {
+	pluginTitle: string;
+	buttonTooltip: string;
+	statsSummary: (totalGames: number, unplayedGames: number) => string;
+	filterUnplayed: string;
+	filterUnder2h: string;
+	filterAll: string;
+	reviewTierLabel: string;
+	reviewAny: string;
+	reviewAnyDesc: string;
+	reviewPositive: string;
+	reviewPositiveDesc: string;
+	reviewVeryPositive: string;
+	reviewVeryPositiveDesc: string;
+	spinButton: string;
+	spinningButton: string;
+	spinAgainButton: string;
+	playButton: string;
+	installButton: string;
+	storeButton: string;
+	storeTooltip: string;
+	excludeButtonTooltip: string;
+	installedBadge: string;
+	notInstalledBadge: string;
+	familyBadge: string;
+	neverPlayedLabel: string;
+	formatPlaytime: (minutes: number) => string;
+	formatReviewLabel: (score: number, percentage: number) => string | null;
+	idleHint: string;
+	emptyUnplayedTitle: string;
+	emptyUnplayedDesc: string;
+	emptyFilterTitle: string;
+	emptyFilterDesc: string;
+	switchToUnder2h: string;
+	switchToAll: string;
+	resetReviewFilter: string;
+	soundOnTooltip: string;
+	soundOffTooltip: string;
+	filtersToggleTooltip: string;
+	closeTooltip: string;
+	collectionLabel: string;
+	collectionAll: string;
+	collectionFavorites: string;
+	excludedSummary: (count: number) => string;
+	excludedReset: string;
+	settingsTitle: string;
+	settingsSubtitle: string;
+	settingShowButtonLabel: string;
+	settingShowButtonDesc: string;
+	settingOpenNowLabel: string;
+	settingOpenNowDesc: string;
+	settingOpenNowBtn: string;
+	settingReviewLabel: string;
+	settingReviewDesc: string;
+	settingExcludedLabel: string;
+	settingExcludedDesc: (count: number) => string;
+	settingExcludedEmpty: string;
+	settingFamilyLabel: string;
+	settingFamilyDesc: string;
+	settingHiddenLabel: string;
+	settingHiddenDesc: string;
+	settingHideF2pLabel: string;
+	settingHideF2pDesc: string;
+	settingSoundLabel: string;
+	settingSoundDesc: string;
+	settingLangLabel: string;
+	settingLangDesc: string;
+	langAuto: string;
+	langRu: string;
+	langEn: string;
+	poolCount: (count: number) => string;
+	loadingLibrary: string;
+}
+
+export function resolveLanguage(pref: LanguagePref, steamLanguage: string | null | undefined): ResolvedLanguage {
+	if (pref === 'ru' || pref === 'en') return pref;
+	const norm = (steamLanguage ?? '').trim().toLowerCase();
+	if (norm === 'russian' || norm.startsWith('ru')) return 'ru';
+	return 'en';
+}
+
+export function pluralRuGames(n: number): string {
+	const abs = Math.abs(n) % 100;
+	const last = abs % 10;
+	if (abs >= 11 && abs <= 19) return 'игр';
+	if (last === 1) return 'игра';
+	if (last >= 2 && last <= 4) return 'игры';
+	return 'игр';
+}
+
+function formatReviewRu(score: number, percentage: number): string | null {
+	if (score <= 0) return null;
+	const labels: Record<number, string> = {
+		9: 'Крайне положит.',
+		8: 'Очень положит.',
+		7: 'Положительные',
+		6: 'В основном положит.',
+		5: 'Смешанные',
+		4: 'В основном отриц.',
+		3: 'Отрицательные',
+		2: 'Очень отриц.',
+		1: 'Крайне отриц.',
+	};
+	const label = labels[score];
+	if (!label) return null;
+	return percentage > 0 ? `${percentage}% · ${label}` : label;
+}
+
+function formatReviewEn(score: number, percentage: number): string | null {
+	if (score <= 0) return null;
+	const labels: Record<number, string> = {
+		9: 'Overwhelmingly Positive',
+		8: 'Very Positive',
+		7: 'Positive',
+		6: 'Mostly Positive',
+		5: 'Mixed',
+		4: 'Mostly Negative',
+		3: 'Negative',
+		2: 'Very Negative',
+		1: 'Overwhelmingly Negative',
+	};
+	const label = labels[score];
+	if (!label) return null;
+	return percentage > 0 ? `${percentage}% · ${label}` : label;
+}
+
+const RU: Strings = {
+	pluginTitle: 'Steam Roulette',
+	buttonTooltip: 'Steam Roulette — рулетка несыгранных игр',
+	statsSummary: (total, unplayed) => `Из ${total} игр ты не запустил ${unplayed}`,
+	filterUnplayed: 'Ни разу',
+	filterUnder2h: '< 2 часов',
+	filterAll: 'Все игры',
+	reviewTierLabel: 'Отзывы',
+	reviewAny: 'Любые',
+	reviewAnyDesc: 'Все игры независимо от рейтинга',
+	reviewPositive: 'Положит.+',
+	reviewPositiveDesc: 'От 70%+, без смешанных и игр без рейтинга',
+	reviewVeryPositive: 'Очень положит.+',
+	reviewVeryPositiveDesc: 'От 80%+ и много отзывов — отсекает шлак с раздач',
+	spinButton: 'Крутить',
+	spinningButton: 'Крутим...',
+	spinAgainButton: 'Ещё раз',
+	playButton: 'Играть',
+	installButton: 'Установить',
+	storeButton: 'Магазин',
+	storeTooltip: 'Открыть страницу игры в магазине Steam',
+	excludeButtonTooltip: 'Исключить игру из рулетки (больше не показывать)',
+	installedBadge: 'Установлена',
+	notInstalledBadge: 'Не установлена',
+	familyBadge: 'Семейный доступ',
+	neverPlayedLabel: 'Ни разу не запускалась',
+	formatPlaytime: (minutes) => {
+		if (minutes <= 0) return 'Ни разу не запускалась';
+		if (minutes < 60) return `${minutes} мин в игре`;
+		const hrs = (minutes / 60).toFixed(minutes < 600 ? 1 : 0);
+		return `${hrs} ч в игре`;
+	},
+	formatReviewLabel: formatReviewRu,
+	idleHint: 'Нажми «Крутить» или Пробел',
+	emptyUnplayedTitle: 'Нет подходящих несыгранных игр',
+	emptyUnplayedDesc: 'Попробуй переключиться на «< 2 часов», «Все игры» или ослабить фильтр по отзывам.',
+	emptyFilterTitle: 'Подходящих игр не нашлось',
+	emptyFilterDesc: 'Попробуй другой фильтр, ослабь фильтр по отзывам или проверь настройки источников.',
+	switchToUnder2h: 'Показать < 2 часов',
+	switchToAll: 'Показать все игры',
+	resetReviewFilter: 'Любые отзывы',
+	soundOnTooltip: 'Щелчки включены (нажми, чтобы выключить)',
+	soundOffTooltip: 'Щелчки выключены (нажми, чтобы включить)',
+	filtersToggleTooltip: 'Источники и исключения',
+	closeTooltip: 'Закрыть (Esc)',
+	collectionLabel: 'Коллекция',
+	collectionAll: 'Вся библиотека',
+	collectionFavorites: 'Избранное',
+	excludedSummary: (n) => `Исключено: ${n}`,
+	excludedReset: 'Сбросить',
+	settingsTitle: 'Steam Roulette',
+	settingsSubtitle: 'Рулетка по несыгранным играм вашей библиотеки Steam (работает локально, без API-ключей и отправки данных).',
+	settingShowButtonLabel: 'Кнопка в библиотеке Steam',
+	settingShowButtonDesc: 'Показывать иконку рулетки рядом с кнопкой «Коллекции» в шапке библиотеки',
+	settingOpenNowLabel: 'Запуск рулетки',
+	settingOpenNowDesc: 'Открыть окно Steam Roulette прямо сейчас (удобно, если кнопка в библиотеке скрыта)',
+	settingOpenNowBtn: 'Открыть рулетку',
+	settingReviewLabel: 'Фильтр по отзывам Steam',
+	settingReviewDesc: 'Отсекает мусорные игры с раздач по локальному рейтингу отзывов Steam',
+	settingExcludedLabel: 'Исключённые из рулетки игры',
+	settingExcludedDesc: (n) => `В чёрном списке рулетки сейчас ${n} ${pluralRuGames(n)}`,
+	settingExcludedEmpty: 'Список исключённых игр пуст',
+	settingFamilyLabel: 'Включать семейный доступ',
+	settingFamilyDesc: 'Добавлять игры из семейной библиотеки Steam (по умолчанию выключено)',
+	settingHiddenLabel: 'Включать скрытые игры',
+	settingHiddenDesc: 'Показывать игры из раздела «Скрытые» (по умолчанию выключено)',
+	settingHideF2pLabel: 'Скрывать бесплатные (F2P)',
+	settingHideF2pDesc: 'Исключать игры с тегом Steam «Бесплатная игра»',
+	settingSoundLabel: 'Тихие щелчки рулетки',
+	settingSoundDesc: 'Мягкий звук при прохождении обложек через центр',
+	settingLangLabel: 'Язык интерфейса',
+	settingLangDesc: 'Автоматически по языку Steam или вручную (RU / EN)',
+	langAuto: 'Авто (Steam)',
+	langRu: 'Русский',
+	langEn: 'English',
+	poolCount: (n) => `${n} ${pluralRuGames(n)}`,
+	loadingLibrary: 'Загружаем библиотеку Steam...',
+};
+
+const EN: Strings = {
+	pluginTitle: 'Steam Roulette',
+	buttonTooltip: 'Steam Roulette — unplayed game roulette',
+	statsSummary: (total, unplayed) => `Out of ${total} games, you haven't launched ${unplayed}`,
+	filterUnplayed: 'Never played',
+	filterUnder2h: '< 2 hours',
+	filterAll: 'All games',
+	reviewTierLabel: 'Reviews',
+	reviewAny: 'Any',
+	reviewAnyDesc: 'Include all games regardless of rating',
+	reviewPositive: 'Positive+',
+	reviewPositiveDesc: '70%+ positive, skips unrated and mixed titles',
+	reviewVeryPositive: 'Very Positive+',
+	reviewVeryPositiveDesc: '80%+ with enough reviews — filters giveaway junk',
+	spinButton: 'Spin',
+	spinningButton: 'Spinning...',
+	spinAgainButton: 'Spin again',
+	playButton: 'Play',
+	installButton: 'Install',
+	storeButton: 'Store',
+	storeTooltip: 'Open game page in Steam Store',
+	excludeButtonTooltip: 'Exclude from roulette (never show again)',
+	installedBadge: 'Installed',
+	notInstalledBadge: 'Not installed',
+	familyBadge: 'Family Sharing',
+	neverPlayedLabel: 'Never launched',
+	formatPlaytime: (minutes) => {
+		if (minutes <= 0) return 'Never launched';
+		if (minutes < 60) return `${minutes} min played`;
+		const hrs = (minutes / 60).toFixed(minutes < 600 ? 1 : 0);
+		return `${hrs} hrs played`;
+	},
+	formatReviewLabel: formatReviewEn,
+	idleHint: 'Press Spin or Space',
+	emptyUnplayedTitle: 'No matching unplayed games',
+	emptyUnplayedDesc: 'Try switching to "< 2 hours", "All games", or relaxing the review filter.',
+	emptyFilterTitle: 'No matching games',
+	emptyFilterDesc: 'Try another filter, relax the review quality filter, or adjust library sources.',
+	switchToUnder2h: 'Show < 2 hours',
+	switchToAll: 'Show all games',
+	resetReviewFilter: 'Any reviews',
+	soundOnTooltip: 'Click sounds on (click to mute)',
+	soundOffTooltip: 'Click sounds muted (click to enable)',
+	filtersToggleTooltip: 'Sources & exclusions',
+	closeTooltip: 'Close (Esc)',
+	collectionLabel: 'Collection',
+	collectionAll: 'Entire library',
+	collectionFavorites: 'Favorites',
+	excludedSummary: (n) => `Excluded: ${n}`,
+	excludedReset: 'Reset',
+	settingsTitle: 'Steam Roulette',
+	settingsSubtitle: 'Unplayed game roulette for your Steam Library (100% local — no API keys, no servers, no telemetry).',
+	settingShowButtonLabel: 'Library sidebar button',
+	settingShowButtonDesc: 'Show the roulette icon next to Collections in the Steam Library sidebar',
+	settingOpenNowLabel: 'Launch roulette',
+	settingOpenNowDesc: 'Open the Steam Roulette window right now (handy if the sidebar button is hidden)',
+	settingOpenNowBtn: 'Open Roulette',
+	settingReviewLabel: 'Steam review filter',
+	settingReviewDesc: 'Filter out unrated or poorly reviewed giveaway games using local Steam review scores',
+	settingExcludedLabel: 'Excluded games blacklist',
+	settingExcludedDesc: (n) => (n === 1 ? '1 game excluded from roulette' : `${n} games excluded from roulette`),
+	settingExcludedEmpty: 'No excluded games yet',
+	settingFamilyLabel: 'Include Family Sharing',
+	settingFamilyDesc: 'Include borrowed games from Steam Families (off by default)',
+	settingHiddenLabel: 'Include hidden games',
+	settingHiddenDesc: 'Include games marked as Hidden in your library (off by default)',
+	settingHideF2pLabel: 'Hide Free-to-Play (F2P)',
+	settingHideF2pDesc: 'Exclude games tagged Free to Play on Steam',
+	settingSoundLabel: 'Quiet roulette clicks',
+	settingSoundDesc: 'Subtle mechanical tick as covers pass through the center',
+	settingLangLabel: 'Interface language',
+	settingLangDesc: 'Follow Steam client language or override manually (EN / RU)',
+	langAuto: 'Auto (Steam)',
+	langRu: 'Русский',
+	langEn: 'English',
+	poolCount: (n) => (n === 1 ? '1 game' : `${n} games`),
+	loadingLibrary: 'Loading Steam library...',
+};
+
+export function getStrings(lang: ResolvedLanguage): Strings {
+	return lang === 'ru' ? RU : EN;
+}
+
+export function getFilterLabel(mode: FilterMode, s: Strings): string {
+	switch (mode) {
+		case 'unplayed':
+			return s.filterUnplayed;
+		case 'under2h':
+			return s.filterUnder2h;
+		case 'all':
+			return s.filterAll;
+	}
+}
+
+export function getReviewTierLabel(tier: ReviewTier, s: Strings): string {
+	switch (tier) {
+		case 'any':
+			return s.reviewAny;
+		case 'positive':
+			return s.reviewPositive;
+		case 'very_positive':
+			return s.reviewVeryPositive;
+	}
+}

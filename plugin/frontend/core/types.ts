@@ -1,0 +1,69 @@
+export type FilterMode = 'unplayed' | 'under2h' | 'all';
+export type ReviewTier = 'any' | 'positive' | 'very_positive';
+export type LanguagePref = 'auto' | 'ru' | 'en';
+export type ResolvedLanguage = 'ru' | 'en';
+
+export interface RouletteSettings {
+	filter: FilterMode;
+	minReviewTier: ReviewTier;
+	collectionId: string;
+	excludedAppIds: number[];
+	hideLibraryButton: boolean;
+	soundEnabled: boolean;
+	language: LanguagePref;
+	includeFamilySharing: boolean;
+	includeHidden: boolean;
+	hideFreeToPlay: boolean;
+}
+
+export const DEFAULT_SETTINGS: RouletteSettings = {
+	filter: 'unplayed',
+	minReviewTier: 'any',
+	collectionId: '',
+	excludedAppIds: [],
+	hideLibraryButton: false,
+	soundEnabled: true,
+	language: 'auto',
+	includeFamilySharing: false,
+	includeHidden: false,
+	hideFreeToPlay: false,
+};
+
+export interface SteamUserCollection {
+	id: string;
+	name: string;
+	isFavorite: boolean;
+	appIds: Set<number>;
+}
+
+export interface GameEntry {
+	appid: number;
+	gameId: string;
+	name: string;
+	appType: number;
+	minutesPlayed: number;
+	lastPlayed: number; // unix seconds, 0 = never
+	installed: boolean;
+	isOwned: boolean;
+	isBorrowed: boolean;
+	isModOrShortcut: boolean;
+	isHidden: boolean;
+	isUnreleased: boolean;
+	isFreeToPlay: boolean;
+	reviewScore: number; // 0 = none, 1..4 = negative, 5 = mixed, 6 = mostly positive, 7 = positive, 8 = very positive, 9 = overwhelmingly positive
+	reviewPercentage: number; // 0..100
+	coverUrls: string[];
+}
+
+export interface LibraryStats {
+	totalGames: number;
+	unplayedGames: number;
+	under2hGames: number;
+	filteredCount: number;
+}
+
+export interface LibrarySnapshot {
+	eligible: GameEntry[];
+	pool: GameEntry[];
+	stats: LibraryStats;
+}

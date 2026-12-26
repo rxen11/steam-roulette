@@ -1,0 +1,16 @@
+[plugin]
+id = "steam-roulette"
+name = "Steam Roulette"
+version = "1.0.0"
+author = "Steam Roulette"
+description = "Valve-style roulette for unplayed games in your Steam library."
+
+[backend]
+entry = "backend/main.lua"
+sources = ["backend/**/*.lua"]
+
+[frontend]
+entry = "frontend/index.tsx"
+
+[compiler]
+output_path = "dist"

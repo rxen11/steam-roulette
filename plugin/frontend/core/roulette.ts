@@ -1,0 +1,187 @@
+import type { GameEntry } from './types.ts';
+
+export const TAPE_LENGTH = 44;
+export const WINNER_INDEX = 34;
+export const SPIN_DURATION_MS = 4600;
+export const SPIN_EASING_CSS = 'cubic-bezier(0.08, 0.88, 0.14, 1)';
+
+export interface TapePlan {
+	items: GameEntry[];
+	winner: GameEntry;
+	winnerIndex: number;
+	/** Relative offset inside the winning card: [-0.20, +0.20] of card width (keeps pointer squarely inside card) */
+	landingJitter: number;
+}
+
+export type RngFn = () => number;
+
+function pickRandomIndex(length: number, rng: RngFn): number {
+	return Math.min(length - 1, Math.floor(rng() * length));
+}
+
+/**
+ * Picks a game without immediately repeating the last winner (when >= 2 games exist).
+ */
+export function pickWinner(
+	pool: readonly GameEntry[],
+	lastWinnerId: number | null,
+	rng: RngFn = Math.random,
+): GameEntry | null {
+	if (pool.length === 0) return null;
+	if (pool.length === 1) return pool[0];
+
+	const candidates =
+		lastWinnerId !== null ? pool.filter((g) => g.appid !== lastWinnerId) : pool;
+	const source = candidates.length > 0 ? candidates : pool;
+	return source[pickRandomIndex(source.length, rng)];
+}
+
+/**
+ * Builds the horizontal roulette cover tape with the winning game pinned at WINNER_INDEX.
+ * Avoids repeating adjacent covers (and recent cards when pool size permits).
+ */
+export function buildSpinPlan(
+	pool: readonly GameEntry[],
+	lastWinnerId: number | null = null,
+	rng: RngFn = Math.random,
+): TapePlan | null {
+	const winner = pickWinner(pool, lastWinnerId, rng);
+	if (!winner) return null;
+
+	const items: GameEntry[] = new Array(TAPE_LENGTH);
+	const recentWindow = Math.min(4, Math.max(1, pool.length - 1));
+
+	for (let i = 0; i < TAPE_LENGTH; i++) {
+		if (i === WINNER_INDEX) {
+			items[i] = winner;
+			continue;
+		}
+
+		const forbidden = new Set<number>();
+		for (let back = 1; back <= recentWindow && i - back >= 0; back++) {
+			forbidden.add(items[i - back].appid);
+		}
+		if (pool.length >= 3 && Math.abs(i - WINNER_INDEX) <= 2) {
+			forbidden.add(winner.appid);
+		}
+
+		let chosen = pool[pickRandomIndex(pool.length, rng)];
+		for (let attempt = 0; attempt < 16 && forbidden.has(chosen.appid); attempt++) {
+			chosen = pool[pickRandomIndex(pool.length, rng)];
+		}
+		items[i] = chosen;
+	}
+
+	// Safe organic jitter: stays well inside [30%..70%] of the winning card width
+	const landingJitter = (rng() - 0.5) * 0.4;
+
+	return {
+		items,
+		winner,
+		winnerIndex: WINNER_INDEX,
+		landingJitter,
+	};
+}
+
+/**
+ * Builds a clean idle preview strip without duplicate visible covers whenever pool size allows.
+ */
+export function buildPreviewTape(
+	pool: readonly GameEntry[],
+	count = 12,
+	rng: RngFn = Math.random,
+): GameEntry[] {
+	if (pool.length === 0) return [];
+	if (pool.length >= count) {
+		const copy = [...pool];
+		for (let i = copy.length - 1; i > 0; i--) {
+			const j = pickRandomIndex(i + 1, rng);
+			const tmp = copy[i];
+			copy[i] = copy[j];
+			copy[j] = tmp;
+		}
+		return copy.slice(0, count);
+	}
+
+	const items: GameEntry[] = [];
+	for (let i = 0; i < count; i++) {
+		let chosen = pool[i % pool.length];
+		if (pool.length > 1 && items.length > 0 && chosen.appid === items[items.length - 1].appid) {
+			chosen = pool[(i + 1) % pool.length];
+		}
+		items.push(chosen);
+	}
+	return items;
+}
+
+/**
+ * Evaluates cubic-bezier(0.08, 0.88, 0.14, 1) at progress t in [0, 1].
+ * Matches SPIN_EASING_CSS so audio tick timing aligns with the GPU-composited Web Animation.
+ */
+export function evaluateSpinBezier(t: number): number {
+	const xTarget = Math.max(0, Math.min(1, t));
+	if (xTarget <= 0) return 0;
+	if (xTarget >= 1) return 1;
+
+	const x1 = 0.08;
+	const y1 = 0.88;
+	const x2 = 0.14;
+	const y2 = 1.0;
+
+	const sampleX = (u: number) => 3 * (1 - u) * (1 - u) * u * x1 + 3 * (1 - u) * u * u * x2 + u * u * u;
+	const sampleY = (u: number) => 3 * (1 - u) * (1 - u) * u * y1 + 3 * (1 - u) * u * u * y2 + u * u * u;
+
+	let lo = 0;
+	let hi = 1;
+	for (let i = 0; i < 14; i++) {
+		const mid = (lo + hi) * 0.5;
+		if (sampleX(mid) < xTarget) lo = mid;
+		else hi = mid;
+	}
+	return sampleY((lo + hi) * 0.5);
+}
+
+/**
+ * Computes exact scroll offset from card geometry so the center marker lands inside winnerIndex.
+ */
+export function computeTargetScrollPx(
+	winnerIndex: number,
+	cardWidth: number,
+	cardGap: number,
+	viewportWidth: number,
+	landingJitter = 0,
+): number {
+	const stride = cardWidth + cardGap;
+	const clampedJitter = Math.max(-0.22, Math.min(0.22, landingJitter));
+	const winnerCenter = winnerIndex * stride + cardWidth * (0.5 + clampedJitter);
+	return Math.max(0, winnerCenter - viewportWidth / 2);
+}
+
+/**
+ * Computes exact scroll offset directly from a measured DOM card element's offsetLeft & offsetWidth.
+ * Immune to CSS border/box-sizing or Steam theme overrides.
+ */
+export function computeDomTargetScrollPx(
+	winnerOffsetLeft: number,
+	winnerWidth: number,
+	viewportWidth: number,
+	landingJitter = 0,
+): number {
+	const clampedJitter = Math.max(-0.22, Math.min(0.22, landingJitter));
+	const winnerCenter = winnerOffsetLeft + winnerWidth * (0.5 + clampedJitter);
+	return Math.max(0, winnerCenter - viewportWidth / 2);
+}
+
+/**
+ * Returns the card index currently sitting under the center pointer marker.
+ */
+export function cardIndexUnderPointer(
+	scrollPx: number,
+	cardWidth: number,
+	cardGap: number,
+	viewportWidth: number,
+): number {
+	const stride = cardWidth + cardGap;
+	const pointerInTrack = scrollPx + viewportWidth / 2;
+	return Math.max(0, Math.floor(pointerInTrack / stride));
+}

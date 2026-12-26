@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { getStrings, pluralRuGames, resolveLanguage } from '../frontend/core/i18n.ts';
+
+describe('i18n localization', () => {
+	it('resolves language from preference and Steam client language', () => {
+		assert.equal(resolveLanguage('auto', 'russian'), 'ru');
+		assert.equal(resolveLanguage('auto', 'english'), 'en');
+		assert.equal(resolveLanguage('auto', 'german'), 'en');
+		assert.equal(resolveLanguage('ru', 'english'), 'ru');
+		assert.equal(resolveLanguage('en', 'russian'), 'en');
+	});
+
+	it('formats Russian and English stats line and Russian pluralization', () => {
+		const ru = getStrings('ru');
+		const en = getStrings('en');
+
+		assert.equal(ru.statsSummary(154, 76), 'Из 154 игр ты не запустил 76');
+		assert.equal(en.statsSummary(154, 76), "Out of 154 games, you haven't launched 76");
+
+		assert.equal(pluralRuGames(1), 'игра');
+		assert.equal(pluralRuGames(2), 'игры');
+		assert.equal(pluralRuGames(4), 'игры');
+		assert.equal(pluralRuGames(5), 'игр');
+		assert.equal(pluralRuGames(11), 'игр');
+		assert.equal(pluralRuGames(21), 'игра');
+		assert.equal(pluralRuGames(104), 'игры');
+	});
+
+	it('formats playtime cleanly in both languages', () => {
+		const ru = getStrings('ru');
+		const en = getStrings('en');
+
+		assert.equal(ru.formatPlaytime(0), 'Ни разу не запускалась');
+		assert.equal(ru.formatPlaytime(45), '45 мин в игре');
+		assert.equal(ru.formatPlaytime(90), '1.5 ч в игре');
+
+		assert.equal(en.formatPlaytime(0), 'Never launched');
+		assert.equal(en.formatPlaytime(45), '45 min played');
+		assert.equal(en.formatPlaytime(90), '1.5 hrs played');
+	});
+
+	it('formats Steam review badges in Russian and English', () => {
+		const ru = getStrings('ru');
+		const en = getStrings('en');
+
+		assert.equal(ru.formatReviewLabel(0, 0), null);
+		assert.equal(ru.formatReviewLabel(8, 92), '92% · Очень положит.');
+		assert.equal(en.formatReviewLabel(9, 97), '97% · Overwhelmingly Positive');
+	});
+});

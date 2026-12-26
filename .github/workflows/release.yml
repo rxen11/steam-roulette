@@ -1,0 +1,79 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup MSVC developer environment (for rc.exe resources)
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build and test plugin
+        working-directory: plugin
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Test and build Windows installer
+        working-directory: installer
+        run: |
+          cargo test
+          cargo build --release
+
+      - name: Prepare release artifacts & SHA-256 checksums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item "plugin/dist/steam-roulette.star" "release/steam-roulette.star"
+          Copy-Item "installer/target/release/SteamRoulette-Setup.exe" "release/SteamRoulette-Setup.exe"
+          $lines = Get-ChildItem "release" | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          }
+          [System.IO.File]::WriteAllLines((Resolve-Path "release").Path + "\SHA256SUMS.txt", $lines)
+          Get-Content "release/SHA256SUMS.txt"
+
+      - name: Generate build provenance attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release/SteamRoulette-Setup.exe
+            release/steam-roulette.star
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: steam-roulette-windows
+          path: release/*
+
+      - name: Publish GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/SteamRoulette-Setup.exe
+            release/steam-roulette.star
+            release/SHA256SUMS.txt

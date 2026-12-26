@@ -1,0 +1,15 @@
+# Build outputs & dependencies
+node_modules/
+plugin/node_modules/
+plugin/.millennium/
+plugin/dist/
+installer/target/
+
+# Temporary / diagnostic artifacts
+probe/
+*.log
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db
