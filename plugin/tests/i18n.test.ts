@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
 	formatSelectedGenres,
+	getFilterLabel,
 	getGenreLabel,
+	getStaleThresholdLabel,
 	getStrings,
 	pluralRuGames,
 	resolveLanguage,
@@ -76,5 +78,18 @@ describe('i18n localization', () => {
 		assert.equal(ru.formatDiskSize(Math.round(14.2 * 1024 * 1024 * 1024)), '14.2 ГБ');
 		assert.equal(en.formatDiskSize(Math.round(14.2 * 1024 * 1024 * 1024)), '14.2 GB');
 		assert.equal(en.formatDiskSize(Math.round(125 * 1024 * 1024 * 1024)), '125 GB');
+	});
+
+	it('provides stale filter labels in RU and EN', () => {
+		const ru = getStrings('ru');
+		const en = getStrings('en');
+		assert.equal(getFilterLabel('stale', ru), 'Давно не играл');
+		assert.equal(getFilterLabel('stale', en), 'Long unplayed');
+		assert.equal(getStaleThresholdLabel('6m', ru), '6 месяцев');
+		assert.equal(getStaleThresholdLabel('1y', en), '1 year');
+		assert.equal(ru.drawCount1, '1 игра');
+		assert.equal(ru.drawCount3, '3 игры');
+		assert.equal(en.drawCount1, '1 game');
+		assert.equal(en.drawCount3, '3 games');
 	});
 });

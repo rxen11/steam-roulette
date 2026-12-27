@@ -7,7 +7,11 @@ import {
 } from '../core/hotkey.ts';
 import { getReviewTierLabel, getStrings, resolveLanguage } from '../core/i18n.ts';
 import { clearExcludedAppIds, getSettings, subscribeSettings, updateSetting } from '../core/settings.ts';
-import { getSteamLanguage } from '../core/steam.ts';
+import {
+	getSteamLanguage,
+	measureSteamWindowControlsCutout,
+	type WindowControlsCutout,
+} from '../core/steam.ts';
 import type { LanguagePref, ReviewTier, RouletteSettings } from '../core/types.ts';
 import { CloseIcon, RefreshIcon, RouletteIcon } from './icons.tsx';
 import { setHotkeyRecordingSuspended } from './LibraryButton.tsx';
@@ -37,6 +41,17 @@ export function SettingsModal({ ownerWindow, onClose, onOpenRoulette }: Settings
 	const [settings, setSettings] = useState<RouletteSettings>(() => getSettings());
 	const [steamLang, setSteamLang] = useState<string>('english');
 	const [recordingHotkey, setRecordingHotkey] = useState(false);
+	const [controlsCutout, setControlsCutout] = useState<WindowControlsCutout>(() =>
+		measureSteamWindowControlsCutout(ownerWindow.document),
+	);
+
+	useEffect(() => {
+		const updateCutout = () =>
+			setControlsCutout(measureSteamWindowControlsCutout(ownerWindow.document));
+		updateCutout();
+		ownerWindow.addEventListener('resize', updateCutout);
+		return () => ownerWindow.removeEventListener('resize', updateCutout);
+	}, [ownerWindow]);
 
 	useEffect(() => {
 		const unsub = subscribeSettings(setSettings);
@@ -98,6 +113,10 @@ export function SettingsModal({ ownerWindow, onClose, onOpenRoulette }: Settings
 	return (
 		<div
 			className="sr-backdrop"
+			style={{
+				['--sr-ctrl-w' as string]: `${controlsCutout.width}px`,
+				['--sr-ctrl-h' as string]: `${controlsCutout.height}px`,
+			}}
 			role="dialog"
 			aria-modal="true"
 			aria-label={s.settingsTitle}

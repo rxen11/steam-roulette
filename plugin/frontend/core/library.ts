@@ -5,11 +5,16 @@ import type {
 	LibrarySnapshot,
 	ReviewTier,
 	RouletteSettings,
+	StaleThreshold,
 } from './types.ts';
 
 export const APP_TYPE_GAME = 1;
 export const STORE_TAG_FREE_TO_PLAY = 113;
 export const UNDER_2H_MINUTES = 120;
+export const STALE_THRESHOLD_SECONDS: Record<StaleThreshold, number> = {
+	'6m': 180 * 24 * 60 * 60,
+	'1y': 365 * 24 * 60 * 60,
+};
 
 // Official Valve Steam Store Tag IDs (verified via store.steampowered.com/tagdata/populartags/english)
 export const GENRE_TAG_IDS: Partial<Record<GenreId, number>> = {
@@ -58,6 +63,15 @@ export function isNeverLaunched(game: Pick<GameEntry, 'minutesPlayed' | 'lastPla
 
 export function isUnderTwoHours(game: Pick<GameEntry, 'minutesPlayed'>): boolean {
 	return game.minutesPlayed < UNDER_2H_MINUTES;
+}
+
+export function isStaleGame(
+	game: Pick<GameEntry, 'lastPlayed'>,
+	threshold: StaleThreshold = '6m',
+	nowSec: number = Math.floor(Date.now() / 1000),
+): boolean {
+	if (!Number.isFinite(game.lastPlayed) || game.lastPlayed <= 0) return false;
+	return nowSec - game.lastPlayed >= STALE_THRESHOLD_SECONDS[threshold];
 }
 
 export function meetsReviewTier(game: Pick<GameEntry, 'reviewScore'>, tier: ReviewTier): boolean {
@@ -146,12 +160,19 @@ export function isEligibleGame(
 	return true;
 }
 
-export function filterGamesByMode(eligible: readonly GameEntry[], mode: FilterMode): GameEntry[] {
+export function filterGamesByMode(
+	eligible: readonly GameEntry[],
+	mode: FilterMode,
+	staleThreshold: StaleThreshold = '6m',
+	nowSec: number = Math.floor(Date.now() / 1000),
+): GameEntry[] {
 	switch (mode) {
 		case 'unplayed':
 			return eligible.filter(isNeverLaunched);
 		case 'under2h':
 			return eligible.filter(isUnderTwoHours);
+		case 'stale':
+			return eligible.filter((g) => isStaleGame(g, staleThreshold, nowSec));
 		case 'all':
 			return [...eligible];
 	}
@@ -163,17 +184,20 @@ export function computeGenreCounts(
 		RouletteSettings,
 		'filter' | 'includeFamilySharing' | 'includeHidden' | 'hideFreeToPlay'
 	> & {
+		staleThreshold?: StaleThreshold;
 		minReviewTier?: ReviewTier;
 		installedOnly?: boolean;
 		excludedAppIds?: readonly number[];
 	},
 	collectionAppIds?: ReadonlySet<number> | null,
+	nowSec: number = Math.floor(Date.now() / 1000),
 ): Record<GenreId, number> {
 	// Evaluate pool across all active filters EXCEPT genres themselves
 	const baseSnap = computeLibrarySnapshot(
 		allApps,
 		{ ...settings, genres: [] },
 		collectionAppIds,
+		nowSec,
 	);
 	const counts = {} as Record<GenreId, number>;
 	for (const g of GENRE_IDS) {
@@ -197,18 +221,21 @@ export function computeLibrarySnapshot(
 		RouletteSettings,
 		'filter' | 'includeFamilySharing' | 'includeHidden' | 'hideFreeToPlay'
 	> & {
+		staleThreshold?: StaleThreshold;
 		minReviewTier?: ReviewTier;
 		genres?: readonly GenreId[];
 		installedOnly?: boolean;
 		excludedAppIds?: readonly number[];
 	},
 	collectionAppIds?: ReadonlySet<number> | null,
+	nowSec: number = Math.floor(Date.now() / 1000),
 ): LibrarySnapshot {
 	const excludedSet =
 		settings.excludedAppIds && settings.excludedAppIds.length > 0
 			? new Set<number>(settings.excludedAppIds)
 			: undefined;
 
+	const staleThreshold: StaleThreshold = settings.staleThreshold ?? '6m';
 	const opts: EligibilityOptions = {
 		includeFamilySharing: settings.includeFamilySharing,
 		includeHidden: settings.includeHidden,
@@ -222,12 +249,15 @@ export function computeLibrarySnapshot(
 	const eligible = allApps.filter((app) => isEligibleGame(app, opts, excludedSet));
 	const unplayed = eligible.filter(isNeverLaunched);
 	const under2h = eligible.filter(isUnderTwoHours);
+	const stale = eligible.filter((g) => isStaleGame(g, staleThreshold, nowSec));
 	const pool =
 		settings.filter === 'unplayed'
 			? unplayed
 			: settings.filter === 'under2h'
 				? under2h
-				: [...eligible];
+				: settings.filter === 'stale'
+					? stale
+					: [...eligible];
 
 	return {
 		eligible,
@@ -236,6 +266,7 @@ export function computeLibrarySnapshot(
 			totalGames: eligible.length,
 			unplayedGames: unplayed.length,
 			under2hGames: under2h.length,
+			staleGames: stale.length,
 			filteredCount: pool.length,
 		},
 	};

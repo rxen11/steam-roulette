@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatRollDate, wasLaunchedAfterRoll } from '../core/history.ts';
 import {
 	formatSelectedGenres,
 	getFilterLabel,
 	getGenreLabel,
 	getReviewTierLabel,
+	getStaleThresholdLabel,
+	getStaleThresholdShortLabel,
 	getStrings,
 	resolveLanguage,
 } from '../core/i18n.ts';
@@ -14,16 +17,22 @@ import {
 	buildPreviewTape,
 	buildRestoredPlan,
 	buildSpinPlan,
+	buildTriplePreviewReels,
+	buildTripleSpinPlans,
 	cardIndexUnderPointer,
 	computeDomTargetScrollPx,
 	computeTargetScrollPx,
 	evaluateSpinBezier,
+	pickDistinctWinners,
+	type ReelPlan,
 	type TapePlan,
 } from '../core/roulette.ts';
 import {
 	clearExcludedAppIds,
+	clearRollHistory,
 	excludeAppId,
 	getSettings,
+	recordRollHistory,
 	resetActiveFilters,
 	subscribeSettings,
 	toggleGenre,
@@ -33,17 +42,21 @@ import { RouletteSound } from '../core/sound.ts';
 import {
 	getSteamLanguage,
 	launchOrInstallGame,
+	measureSteamWindowControlsCutout,
 	openLibraryPage,
 	openStorePage,
 	readSteamCollections,
 	readSteamLibraryGames,
+	type WindowControlsCutout,
 } from '../core/steam.ts';
 import type {
+	DrawCount,
 	FilterMode,
 	GameEntry,
 	GenreId,
 	ReviewTier,
 	RouletteSettings,
+	StaleThreshold,
 	SteamUserCollection,
 } from '../core/types.ts';
 import {
@@ -51,6 +64,7 @@ import {
 	CheckIcon,
 	ChevronDownIcon,
 	CloseIcon,
+	HistoryIcon,
 	InstallIcon,
 	LibraryIcon,
 	PlayIcon,
@@ -62,17 +76,19 @@ import {
 	StoreIcon,
 } from './icons.tsx';
 import { GameCover } from './GameCover.tsx';
-import { CARD_GAP, CARD_WIDTH } from './styles.ts';
+import { CARD_GAP, CARD_WIDTH, REEL_CARD_GAP, REEL_CARD_HEIGHT } from './styles.ts';
 
 interface RouletteModalProps {
 	ownerWindow: Window;
 	onClose: () => void;
 }
 
-type SpinPhase = 'idle' | 'spinning' | 'landed';
+type SpinPhase = 'idle' | 'spinning' | 'choosing' | 'landed';
 type OpenDropdown = 'filter' | 'genre' | 'reviews' | null;
 
-const FILTER_MODES: FilterMode[] = ['unplayed', 'under2h', 'all'];
+const FILTER_MODES: FilterMode[] = ['unplayed', 'under2h', 'stale', 'all'];
+const STALE_THRESHOLDS: StaleThreshold[] = ['6m', '1y'];
+const DRAW_COUNTS: DrawCount[] = [1, 3];
 const REVIEW_TIERS: ReviewTier[] = ['any', 'positive', 'very_positive'];
 
 // Session cache preserves the exact tape layout when closing and reopening the modal
@@ -135,17 +151,27 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 	const [collections, setCollections] = useState<SteamUserCollection[]>(init.initialCollections);
 	const [phase, setPhase] = useState<SpinPhase>(init.initialPhase);
 	const [plan, setPlan] = useState<TapePlan | null>(init.initialPlan);
+	const [triplePlans, setTriplePlans] = useState<ReelPlan[] | null>(null);
+	const [lockedReels, setLockedReels] = useState<boolean[]>([]);
 	const [winner, setWinner] = useState<GameEntry | null>(init.initialWinner);
+	const [candidates, setCandidates] = useState<GameEntry[]>([]);
 	const [showSources, setShowSources] = useState(false);
+	const [showHistory, setShowHistory] = useState(false);
 	const [openMenu, setOpenMenu] = useState<OpenDropdown>(null);
+	const [controlsCutout, setControlsCutout] = useState<WindowControlsCutout>(() =>
+		measureSteamWindowControlsCutout(ownerWindow.document),
+	);
 
 	const toolbarRef = useRef<HTMLDivElement | null>(null);
 	const stageRef = useRef<HTMLDivElement | null>(null);
 	const trackRef = useRef<HTMLDivElement | null>(null);
+	const reelTrackRefs = useRef<(HTMLDivElement | null)[]>([]);
+	const reelViewportRefs = useRef<(HTMLDivElement | null)[]>([]);
 	const logoWheelRef = useRef<HTMLSpanElement | null>(null);
 	const spinBtnWheelRef = useRef<HTMLSpanElement | null>(null);
 	const rafRef = useRef<number | null>(null);
 	const animRef = useRef<Animation | null>(null);
+	const reelAnimsRef = useRef<Animation[]>([]);
 	const wheelAnimsRef = useRef<Animation[]>([]);
 	const lastWinnerIdRef = useRef<number | null>(init.initialWinner?.appid ?? null);
 	const soundRef = useRef<RouletteSound | null>(null);
@@ -168,6 +194,17 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 				// Ignore animation cancel errors on unmount
 			}
 			animRef.current = null;
+		}
+		if (reelAnimsRef.current.length > 0) {
+			for (const ra of reelAnimsRef.current) {
+				try {
+					ra.onfinish = null;
+					ra.cancel();
+				} catch {
+					// Ignore animation cancel errors on unmount
+				}
+			}
+			reelAnimsRef.current = [];
 		}
 		if (wheelAnimsRef.current.length > 0) {
 			for (const wa of wheelAnimsRef.current) {
@@ -217,7 +254,13 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 			});
 		}
 
+		const updateCutout = () =>
+			setControlsCutout(measureSteamWindowControlsCutout(ownerWindow.document));
+		updateCutout();
+		ownerWindow.addEventListener('resize', updateCutout);
+
 		return () => {
+			ownerWindow.removeEventListener('resize', updateCutout);
 			if (alignRaf !== null) ownerWindow.cancelAnimationFrame(alignRaf);
 			stopAnimation();
 			sound.dispose();
@@ -255,13 +298,75 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 		[allApps, settings, activeCollection],
 	);
 	const previewTape = useMemo(() => buildPreviewTape(snapshot.pool, 12), [snapshot.pool]);
+	const triplePreview = useMemo(() => buildTriplePreviewReels(snapshot.pool, 3), [snapshot.pool]);
+	const showTripleStage =
+		(phase === 'choosing' && triplePlans !== null && triplePlans.length > 0) ||
+		(phase !== 'landed' && settings.drawCount === 3);
+	const displayedReels =
+		phase === 'spinning' || phase === 'choosing'
+			? triplePlans ?? triplePreview
+			: triplePreview;
+
+	// Align vertical slot reels cleanly in idle (centered) and choosing (glided upward for caption)
+	useEffect(() => {
+		if (!showTripleStage || phase === 'spinning' || displayedReels.length === 0) {
+			return;
+		}
+		const raf = ownerWindow.requestAnimationFrame(() => {
+			for (let r = 0; r < displayedReels.length; r++) {
+				const trackEl = reelTrackRefs.current[r];
+				const viewportEl = reelViewportRefs.current[r];
+				const reel = displayedReels[r];
+				if (!trackEl || !viewportEl || !reel) continue;
+				const viewportH = viewportEl.clientHeight || 294;
+				const winnerEl = trackEl.children[reel.winnerIndex] as HTMLElement | undefined;
+				const cardTop = winnerEl ? winnerEl.offsetTop : reel.winnerIndex * (REEL_CARD_HEIGHT + REEL_CARD_GAP);
+				const cardH = winnerEl?.offsetHeight || REEL_CARD_HEIGHT;
+				const centerOffsetY = Math.max(0, cardTop + cardH / 2 - viewportH / 2);
+				const liftPx = phase === 'choosing' ? Math.max(0, (viewportH - cardH) / 2 - 6) : 0;
+				trackEl.style.transform = `translate3d(0, -${(centerOffsetY + liftPx).toFixed(2)}px, 0)`;
+			}
+		});
+		return () => ownerWindow.cancelAnimationFrame(raf);
+	}, [displayedReels, ownerWindow, phase, showTripleStage]);
+
+	const alignTapeToPlan = useCallback(
+		(targetPlan: TapePlan) => {
+			ownerWindow.requestAnimationFrame(() => {
+				const trackEl = trackRef.current;
+				const stageEl = stageRef.current;
+				if (!trackEl || !stageEl) return;
+				const stageWidth = stageEl.clientWidth || 796;
+				const winnerCardEl = trackEl.children[targetPlan.winnerIndex] as HTMLElement | undefined;
+				const targetPx = winnerCardEl
+					? computeDomTargetScrollPx(
+							winnerCardEl.offsetLeft,
+							winnerCardEl.offsetWidth,
+							stageWidth,
+							targetPlan.landingJitter,
+						)
+					: computeTargetScrollPx(
+							targetPlan.winnerIndex,
+							CARD_WIDTH,
+							CARD_GAP,
+							stageWidth,
+							targetPlan.landingJitter,
+						);
+				trackEl.style.transform = `translate3d(-${targetPx.toFixed(2)}px, 0, 0)`;
+			});
+		},
+		[ownerWindow],
+	);
 
 	const resetToIdle = useCallback(
 		(clearSavedWinner = false) => {
 			stopAnimation();
 			setPhase('idle');
 			setPlan(null);
+			setTriplePlans(null);
+			setLockedReels([]);
 			setWinner(null);
+			setCandidates([]);
 			if (clearSavedWinner) {
 				lastSessionPlan = null;
 				if (getSettings().lastWinnerAppId !== 0) {
@@ -273,6 +378,24 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 			}
 		},
 		[stopAnimation],
+	);
+
+	const handleSelectCandidate = useCallback(
+		(chosen: GameEntry) => {
+			const restoredPlan = buildRestoredPlan(snapshot.pool, chosen);
+			lastWinnerIdRef.current = chosen.appid;
+			lastSessionPlan = { appid: chosen.appid, plan: restoredPlan };
+			updateSetting('lastWinnerAppId', chosen.appid);
+			recordRollHistory(chosen.appid);
+			setCandidates([]);
+			setTriplePlans(null);
+			setLockedReels([]);
+			setPlan(restoredPlan);
+			setWinner(chosen);
+			setPhase('landed');
+			alignTapeToPlan(restoredPlan);
+		},
+		[alignTapeToPlan, snapshot.pool],
 	);
 
 	const startSpin = useCallback(() => {
@@ -292,12 +415,225 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 			return;
 		}
 
-		const nextPlan = buildSpinPlan(freshSnap.pool, lastWinnerIdRef.current);
+		const isMultiDraw = curSettings.drawCount === 3;
+		const picked = pickDistinctWinners(
+			freshSnap.pool,
+			isMultiDraw ? 3 : 1,
+			lastWinnerIdRef.current,
+		);
+		if (picked.length === 0) return;
+
+		const WHEEL_TOTAL_DEG = 360 * 6;
+
+		if (isMultiDraw) {
+			const nextReels = buildTripleSpinPlans(freshSnap.pool, picked);
+			if (nextReels.length === 0) return;
+
+			stopAnimation();
+			setPlan(null);
+			setWinner(null);
+			setCandidates([]);
+			setTriplePlans(nextReels);
+			setLockedReels(nextReels.map(() => false));
+			setPhase('spinning');
+
+			rafRef.current = ownerWindow.requestAnimationFrame(() => {
+				const maxDuration = nextReels[nextReels.length - 1].durationMs;
+				const lockedSet = new Set<number>();
+				const geometries = nextReels.map((reel, r) => {
+					const trackEl = reelTrackRefs.current[r];
+					const viewportEl = reelViewportRefs.current[r];
+					const viewportH = viewportEl?.clientHeight || 294;
+					const winnerEl = trackEl?.children[reel.winnerIndex] as HTMLElement | undefined;
+					const firstEl = trackEl?.children[0] as HTMLElement | undefined;
+					const secondEl = trackEl?.children[1] as HTMLElement | undefined;
+					const cardH = winnerEl?.offsetHeight || REEL_CARD_HEIGHT;
+					const gap =
+						firstEl && secondEl
+							? Math.max(0, secondEl.offsetTop - firstEl.offsetTop - firstEl.offsetHeight)
+							: REEL_CARD_GAP;
+					const stride = cardH + gap;
+					const initialY = Math.max(0, stride + cardH / 2 - viewportH / 2);
+					const targetY = winnerEl
+						? Math.max(0, winnerEl.offsetTop + winnerEl.offsetHeight / 2 - viewportH / 2)
+						: Math.max(0, reel.winnerIndex * stride + cardH / 2 - viewportH / 2);
+					return { trackEl, initialY, targetY, cardH, gap, viewportH, durationMs: reel.durationMs };
+				});
+
+				const finishAllReels = () => {
+					if (rafRef.current !== null) {
+						ownerWindow.cancelAnimationFrame(rafRef.current);
+						rafRef.current = null;
+					}
+					for (const ra of reelAnimsRef.current) {
+						try {
+							ra.onfinish = null;
+							ra.cancel();
+						} catch {
+							// Ignore
+						}
+					}
+					reelAnimsRef.current = [];
+					for (const wa of wheelAnimsRef.current) {
+						try {
+							wa.cancel();
+						} catch {
+							// Ignore
+						}
+					}
+					wheelAnimsRef.current = [];
+					if (logoWheelRef.current) logoWheelRef.current.style.transform = 'rotate(0deg)';
+					if (spinBtnWheelRef.current) spinBtnWheelRef.current.style.transform = 'rotate(0deg)';
+					setLockedReels(nextReels.map(() => true));
+					setCandidates(picked);
+					setPhase('choosing');
+					if (soundEnabledRef.current) {
+						soundRef.current?.playReveal(ownerWindow);
+					}
+				};
+
+				const supportsWebAnim = geometries.every((g) => g.trackEl && typeof g.trackEl.animate === 'function');
+				if (supportsWebAnim) {
+					const anims: Animation[] = [];
+					geometries.forEach((g, r) => {
+						const el = g.trackEl!;
+						const fromT = `translate3d(0, -${g.initialY.toFixed(2)}px, 0)`;
+						const toT = `translate3d(0, -${g.targetY.toFixed(2)}px, 0)`;
+						el.style.transform = toT;
+						const anim = el.animate([{ transform: fromT }, { transform: toT }], {
+							duration: g.durationMs,
+							easing: SPIN_EASING_CSS,
+							fill: 'forwards',
+						});
+						anim.onfinish = () => {
+							if (lockedSet.has(r) || reelAnimsRef.current.length === 0) return;
+							lockedSet.add(r);
+							el.style.transform = toT;
+							try {
+								anim.onfinish = null;
+								anim.cancel();
+							} catch {
+								// Ignore
+							}
+							if (lockedSet.size >= nextReels.length) {
+								finishAllReels();
+							} else {
+								setLockedReels((prev) => prev.map((val, idx) => (idx === r ? true : val)));
+								if (g.durationMs < maxDuration && soundEnabledRef.current) {
+									soundRef.current?.playTick(ownerWindow, 0.92);
+								}
+							}
+						};
+						anims.push(anim);
+					});
+					reelAnimsRef.current = anims;
+
+					const wheels: Animation[] = [];
+					for (const wheelEl of [logoWheelRef.current, spinBtnWheelRef.current]) {
+						if (wheelEl && typeof wheelEl.animate === 'function') {
+							wheels.push(
+								wheelEl.animate(
+									[{ transform: 'rotate(0deg)' }, { transform: `rotate(${WHEEL_TOTAL_DEG}deg)` }],
+									{
+										duration: maxDuration,
+										easing: SPIN_EASING_CSS,
+										fill: 'forwards',
+									},
+								),
+							);
+						}
+					}
+					wheelAnimsRef.current = wheels;
+
+					const startTs = ownerWindow.performance.now();
+					let lastTickTs = 0;
+					const lastIdx = geometries.map((g) =>
+						cardIndexUnderPointer(g.initialY, g.cardH, g.gap, g.viewportH),
+					);
+					const watchAudio = (now: number) => {
+						if (reelAnimsRef.current.length === 0) return;
+						let shouldTick = false;
+						let tickProgress = 0;
+						for (let r = 0; r < geometries.length; r++) {
+							if (lockedSet.has(r)) continue;
+							const g = geometries[r];
+							const t = Math.min(1, Math.max(0, (now - startTs) / g.durationMs));
+							const eased = evaluateSpinBezier(t);
+							const curY = g.initialY + (g.targetY - g.initialY) * eased;
+							const idx = cardIndexUnderPointer(curY, g.cardH, g.gap, g.viewportH);
+							if (idx !== lastIdx[r]) {
+								lastIdx[r] = idx;
+								shouldTick = true;
+								tickProgress = Math.max(tickProgress, t);
+							}
+						}
+						if (shouldTick && soundEnabledRef.current && now - lastTickTs >= 60) {
+							lastTickTs = now;
+							soundRef.current?.playTick(ownerWindow, tickProgress);
+						}
+						if (now - startTs < maxDuration) {
+							rafRef.current = ownerWindow.requestAnimationFrame(watchAudio);
+						}
+					};
+					rafRef.current = ownerWindow.requestAnimationFrame(watchAudio);
+				} else {
+					const startTs = ownerWindow.performance.now();
+					let lastTickTs = 0;
+					const lastIdx = geometries.map((g) =>
+						cardIndexUnderPointer(g.initialY, g.cardH, g.gap, g.viewportH),
+					);
+					const step = (now: number) => {
+						const elapsed = now - startTs;
+						let shouldTick = false;
+						let tickProgress = 0;
+						for (let r = 0; r < geometries.length; r++) {
+							const g = geometries[r];
+							const t = Math.min(1, Math.max(0, elapsed / g.durationMs));
+							const eased = evaluateSpinBezier(t);
+							const curY = g.initialY + (g.targetY - g.initialY) * eased;
+							if (g.trackEl) {
+								g.trackEl.style.transform = `translate3d(0, -${curY.toFixed(2)}px, 0)`;
+							}
+							const idx = cardIndexUnderPointer(curY, g.cardH, g.gap, g.viewportH);
+							if (idx !== lastIdx[r]) {
+								lastIdx[r] = idx;
+								shouldTick = true;
+								tickProgress = Math.max(tickProgress, t);
+							}
+							if (t >= 1 && !lockedSet.has(r)) {
+								lockedSet.add(r);
+								setLockedReels((prev) => prev.map((val, idx2) => (idx2 === r ? true : val)));
+							}
+						}
+						const wheelT = Math.min(1, Math.max(0, elapsed / maxDuration));
+						const wheelDeg = `rotate(${(WHEEL_TOTAL_DEG * evaluateSpinBezier(wheelT)).toFixed(2)}deg)`;
+						if (logoWheelRef.current) logoWheelRef.current.style.transform = wheelDeg;
+						if (spinBtnWheelRef.current) spinBtnWheelRef.current.style.transform = wheelDeg;
+						if (shouldTick && soundEnabledRef.current && now - lastTickTs >= 60) {
+							lastTickTs = now;
+							soundRef.current?.playTick(ownerWindow, tickProgress);
+						}
+						if (lockedSet.size < geometries.length) {
+							rafRef.current = ownerWindow.requestAnimationFrame(step);
+						} else {
+							finishAllReels();
+						}
+					};
+					rafRef.current = ownerWindow.requestAnimationFrame(step);
+				}
+			});
+			return;
+		}
+
+		const nextPlan = buildSpinPlan(freshSnap.pool, lastWinnerIdRef.current, Math.random, picked[0]);
 		if (!nextPlan) return;
 
 		stopAnimation();
+		setTriplePlans(null);
+		setLockedReels([]);
 		setPlan(nextPlan);
 		setWinner(null);
+		setCandidates([]);
 		setPhase('spinning');
 
 		// Wait one frame for React to render the new cards, then measure the REAL DOM position
@@ -369,6 +705,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 				lastWinnerIdRef.current = nextPlan.winner.appid;
 				lastSessionPlan = { appid: nextPlan.winner.appid, plan: nextPlan };
 				updateSetting('lastWinnerAppId', nextPlan.winner.appid);
+				recordRollHistory(nextPlan.winner.appid);
 				setWinner(nextPlan.winner);
 				setPhase('landed');
 				if (soundEnabledRef.current) {
@@ -378,7 +715,6 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 
 			// GPU-composited Web Animation (runs at native 60/120/144Hz on Chromium compositor thread)
 			// Sync both header & button roulette wheels to the exact same SPIN_DURATION_MS + SPIN_EASING_CSS curve.
-			const WHEEL_TOTAL_DEG = 360 * 6;
 			if (typeof trackEl.animate === 'function') {
 				trackEl.style.transform = toTransform;
 				const anim = trackEl.animate(
@@ -466,10 +802,12 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 				ev.stopPropagation();
 				if (openMenu) {
 					setOpenMenu(null);
+				} else if (showHistory) {
+					setShowHistory(false);
 				} else {
 					onClose();
 				}
-			} else if ((ev.key === ' ' || ev.key === 'Enter') && phase !== 'spinning' && !openMenu) {
+			} else if ((ev.key === ' ' || ev.key === 'Enter') && phase !== 'spinning' && !openMenu && !showHistory) {
 				const tag = (ev.target as HTMLElement | null)?.tagName;
 				if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT') return;
 				ev.preventDefault();
@@ -478,12 +816,24 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 		};
 		ownerWindow.addEventListener('keydown', onKeyDown, true);
 		return () => ownerWindow.removeEventListener('keydown', onKeyDown, true);
-	}, [onClose, openMenu, ownerWindow, phase, startSpin]);
+	}, [onClose, openMenu, ownerWindow, phase, showHistory, startSpin]);
 
 	const handleFilterChange = (mode: FilterMode) => {
 		setOpenMenu(null);
 		if (phase === 'spinning' || settings.filter === mode) return;
 		updateSetting('filter', mode);
+		resetToIdle(true);
+	};
+
+	const handleStaleThresholdChange = (threshold: StaleThreshold) => {
+		setOpenMenu(null);
+		if (phase === 'spinning') return;
+		if (settings.staleThreshold !== threshold) {
+			updateSetting('staleThreshold', threshold);
+		}
+		if (settings.filter !== 'stale') {
+			updateSetting('filter', 'stale');
+		}
 		resetToIdle(true);
 	};
 
@@ -529,6 +879,11 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 		updateSetting('soundEnabled', !settings.soundEnabled);
 	};
 
+	const handleDrawCountChange = (count: DrawCount) => {
+		if (phase === 'spinning' || settings.drawCount === count) return;
+		updateSetting('drawCount', count);
+	};
+
 	const handlePrimaryAction = () => {
 		if (!winner) return;
 		launchOrInstallGame(winner, ownerWindow);
@@ -553,6 +908,26 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 		resetToIdle(true);
 	};
 
+	const handleToggleHistory = () => {
+		setOpenMenu(null);
+		setShowSources(false);
+		setShowHistory((prev) => {
+			const next = !prev;
+			if (next) {
+				setAllApps(readSteamLibraryGames());
+			}
+			return next;
+		});
+	};
+
+	const appsById = useMemo(() => {
+		const map = new Map<number, GameEntry>();
+		for (const app of allApps) {
+			map.set(app.appid, app);
+		}
+		return map;
+	}, [allApps]);
+
 	const activeFilterCount =
 		(settings.filter !== 'unplayed' ? 1 : 0) +
 		(settings.genres.length > 0 ? 1 : 0) +
@@ -573,6 +948,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 	const filterCounts: Record<FilterMode, number> = {
 		unplayed: snapshot.stats.unplayedGames,
 		under2h: snapshot.stats.under2hGames,
+		stale: snapshot.stats.staleGames,
 		all: snapshot.stats.totalGames,
 	};
 
@@ -590,6 +966,10 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 	return (
 		<div
 			className={`sr-backdrop ${phase === 'spinning' ? 'sr-backdrop--spinning' : ''}`}
+			style={{
+				['--sr-ctrl-w' as string]: `${controlsCutout.width}px`,
+				['--sr-ctrl-h' as string]: `${controlsCutout.height}px`,
+			}}
 			role="dialog"
 			aria-modal="true"
 			aria-label={s.pluginTitle}
@@ -635,10 +1015,22 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 
 						<button
 							type="button"
+							className={`sr-icon-btn ${showHistory ? 'sr-icon-btn--active' : ''}`}
+							disabled={phase === 'spinning'}
+							title={settings.rollHistory.length > 0 ? `${s.historyTooltip} (${settings.rollHistory.length})` : s.historyTooltip}
+							aria-label={s.historyTooltip}
+							onClick={handleToggleHistory}
+						>
+							<HistoryIcon />
+						</button>
+
+						<button
+							type="button"
 							className={`sr-icon-btn ${showSources || settings.excludedAppIds.length > 0 || settings.collectionId ? 'sr-icon-btn--active' : ''}`}
 							title={s.filtersToggleTooltip}
 							onClick={() => {
 								setOpenMenu(null);
+								setShowHistory(false);
 								setShowSources((v) => !v);
 							}}
 						>
@@ -656,6 +1048,113 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 					</div>
 				</div>
 
+				{showHistory ? (
+					<div className="sr-history-view">
+						<div className="sr-history-bar">
+							<div className="sr-history-bar-left">
+								<span className="sr-history-title">{s.historyTitle}</span>
+								<span className="sr-dd-count">{settings.rollHistory.length}</span>
+							</div>
+							<div className="sr-history-bar-right">
+								<button
+									type="button"
+									className="sr-reset-pill"
+									disabled={settings.rollHistory.length === 0}
+									onClick={clearRollHistory}
+								>
+									{s.historyClearButton}
+								</button>
+								<button
+									type="button"
+									className="sr-reset-pill"
+									onClick={() => setShowHistory(false)}
+								>
+									{s.historyBackButton}
+								</button>
+							</div>
+						</div>
+
+						{settings.rollHistory.length === 0 ? (
+							<div className="sr-history-empty">
+								<p className="sr-empty-title">{s.historyEmptyTitle}</p>
+								<p className="sr-empty-desc">{s.historyEmptyDesc}</p>
+							</div>
+						) : (
+							<div className="sr-history-list">
+								{settings.rollHistory.map((entry, idx) => {
+									const game = appsById.get(entry.appid);
+									const playedAfter = wasLaunchedAfterRoll(game, entry);
+									const fallbackGame: GameEntry = game ?? {
+										appid: entry.appid,
+										gameId: String(entry.appid),
+										name: `App ${entry.appid}`,
+										appType: 1,
+										minutesPlayed: 0,
+										lastPlayed: 0,
+										installed: false,
+										isOwned: false,
+										isBorrowed: false,
+										isModOrShortcut: false,
+										isHidden: false,
+										isUnreleased: false,
+										isFreeToPlay: false,
+										storeTags: [],
+										hasControllerSupport: false,
+										reviewScore: 0,
+										reviewPercentage: 0,
+										releaseYear: null,
+										sizeOnDiskBytes: 0,
+										coverUrls: [],
+									};
+									return (
+										<div key={`${entry.appid}-${entry.rolledAt}-${idx}`} className="sr-history-row">
+											<div className="sr-history-thumb">
+												<GameCover game={fallbackGame} compactFallback />
+											</div>
+											<div className="sr-history-meta">
+												<div className="sr-history-name">{fallbackGame.name}</div>
+												<div className="sr-history-sub">
+													<span className="sr-history-date">{formatRollDate(entry.rolledAt, lang)}</span>
+													{playedAfter && (
+														<span className="sr-badge sr-badge--installed">{s.historyPlayedAfterBadge}</span>
+													)}
+												</div>
+											</div>
+											<div className="sr-history-actions">
+												{game && (
+													<button
+														type="button"
+														className={`sr-btn sr-btn--compact ${game.installed ? 'sr-btn--play' : 'sr-btn--install'}`}
+														onClick={() => {
+															launchOrInstallGame(game, ownerWindow);
+															onClose();
+														}}
+													>
+														{game.installed ? <PlayIcon /> : <InstallIcon />}
+														<span>{game.installed ? s.playButton : s.installButton}</span>
+													</button>
+												)}
+												<button
+													type="button"
+													className="sr-btn sr-btn--compact sr-btn--library"
+													title={s.libraryTooltip}
+													onClick={() => {
+														openLibraryPage(entry.appid, ownerWindow);
+														onClose();
+													}}
+												>
+													<LibraryIcon />
+													<span>{s.libraryButton}</span>
+												</button>
+											</div>
+										</div>
+									);
+								})}
+							</div>
+						)}
+					</div>
+				) : (
+				<>
 				{/* Compact Dropdown Toolbar */}
 				<div className="sr-toolbar" ref={toolbarRef}>
 					<div className="sr-dropdown-row">
@@ -667,30 +1166,56 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 								aria-expanded={openMenu === 'filter'}
 								onClick={() => setOpenMenu((m) => (m === 'filter' ? null : 'filter'))}
 							>
-								<span>{getFilterLabel(settings.filter, s)}</span>
+								<span>
+									{settings.filter === 'stale'
+										? `${getFilterLabel('stale', s)} · ${getStaleThresholdShortLabel(settings.staleThreshold, s)}`
+										: getFilterLabel(settings.filter, s)}
+								</span>
 								<span className="sr-dd-count">{filterCounts[settings.filter]}</span>
 								<ChevronDownIcon className="sr-dd-chevron" />
 							</button>
 
 							{openMenu === 'filter' && (
-								<div className="sr-dd-menu" role="menu">
+								<div className="sr-dd-menu sr-dd-menu--filter" role="menu">
 									{FILTER_MODES.map((mode) => {
 										const active = settings.filter === mode;
 										return (
-											<button
-												key={mode}
-												type="button"
-												role="menuitemradio"
-												aria-checked={active}
-												className={`sr-dd-item ${active ? 'sr-dd-item--active' : ''}`}
-												onClick={() => handleFilterChange(mode)}
-											>
-												<span className="sr-dd-item-title">{getFilterLabel(mode, s)}</span>
-												<span className="sr-dd-item-right">
-													<span className="sr-dd-count">{filterCounts[mode]}</span>
-													{active && <CheckIcon className="sr-dd-check" />}
-												</span>
-											</button>
+											<div key={mode} className="sr-dd-mode-group">
+												<button
+													type="button"
+													role="menuitemradio"
+													aria-checked={active}
+													className={`sr-dd-item sr-dd-item--full ${active ? 'sr-dd-item--active' : ''}`}
+													onClick={() => handleFilterChange(mode)}
+												>
+													<span className="sr-dd-item-title">{getFilterLabel(mode, s)}</span>
+													<span className="sr-dd-item-right">
+														<span className="sr-dd-count">{filterCounts[mode]}</span>
+														{active && <CheckIcon className="sr-dd-check" />}
+													</span>
+												</button>
+												{mode === 'stale' && (
+													<div className="sr-stale-row">
+														<span className="sr-stale-label">{s.staleThresholdLabel}</span>
+														<div className="sr-seg">
+															{STALE_THRESHOLDS.map((th) => {
+																const thActive = settings.staleThreshold === th;
+																return (
+																	<button
+																		key={th}
+																		type="button"
+																		aria-pressed={thActive}
+																		className={`sr-seg-btn ${thActive ? 'sr-seg-btn--active' : ''}`}
+																		onClick={() => handleStaleThresholdChange(th)}
+																	>
+																		{getStaleThresholdLabel(th, s)}
+																	</button>
+																);
+															})}
+														</div>
+													</div>
+												)}
+											</div>
 										);
 									})}
 								</div>
@@ -888,6 +1413,27 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 							<span>{s.settingHiddenLabel}</span>
 						</label>
 
+						<div className="sr-drawer-seg-wrap" title={s.drawCountTooltip}>
+							<span className="sr-drawer-seg-label">{s.drawCountLabel}</span>
+							<div className="sr-seg">
+								{DRAW_COUNTS.map((cnt) => {
+									const active = settings.drawCount === cnt;
+									return (
+										<button
+											key={cnt}
+											type="button"
+											disabled={phase === 'spinning'}
+											aria-pressed={active}
+											className={`sr-seg-btn ${active ? 'sr-seg-btn--active' : ''}`}
+											onClick={() => handleDrawCountChange(cnt)}
+										>
+											{cnt === 3 ? s.drawCount3 : s.drawCount1}
+										</button>
+									);
+								})}
+							</div>
+						</div>
+
 						{collections.length > 0 && (
 							<label className="sr-collection-picker">
 								<span>{s.collectionLabel}:</span>
@@ -929,17 +1475,37 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 					</div>
 				)}
 
-				{/* Cover Tape Stage */}
-				<div className={`sr-stage ${phase === 'landed' && winner ? '' : 'sr-stage--expanded'}`} ref={stageRef}>
+				{/* Cover Tape / Triple Vertical Slot Stage */}
+				<div
+					className={`sr-stage ${phase === 'landed' && winner ? '' : 'sr-stage--expanded'} ${showTripleStage && snapshot.pool.length > 0 ? 'sr-stage--triple' : ''}`}
+					ref={stageRef}
+				>
 					{snapshot.pool.length === 0 ? (
 						<div className="sr-empty">
 							<p className="sr-empty-title">
-								{settings.filter === 'unplayed' ? s.emptyUnplayedTitle : s.emptyFilterTitle}
+								{settings.filter === 'unplayed'
+									? s.emptyUnplayedTitle
+									: settings.filter === 'stale'
+										? s.emptyStaleTitle
+										: s.emptyFilterTitle}
 							</p>
 							<p className="sr-empty-desc">
-								{settings.filter === 'unplayed' ? s.emptyUnplayedDesc : s.emptyFilterDesc}
+								{settings.filter === 'unplayed'
+									? s.emptyUnplayedDesc
+									: settings.filter === 'stale'
+										? s.emptyStaleDesc
+										: s.emptyFilterDesc}
 							</p>
 							<div className="sr-empty-actions">
+								{settings.filter === 'stale' && settings.staleThreshold === '1y' && (
+									<button
+										type="button"
+										className="sr-btn sr-btn--secondary"
+										onClick={() => handleStaleThresholdChange('6m')}
+									>
+										{s.switchToStale6m}
+									</button>
+								)}
 								{activeFilterCount >= 2 && (
 									<button
 										type="button"
@@ -995,6 +1561,81 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 									</button>
 								)}
 							</div>
+						</div>
+					) : showTripleStage && displayedReels.length > 0 ? (
+						<div className="sr-reels">
+							{displayedReels.map((reel, r) => {
+								const isLocked = phase === 'spinning' && Boolean(lockedReels[r]);
+								const isChoosing = phase === 'choosing';
+								const revLabel = s.formatReviewLabel(
+									reel.winner.reviewScore,
+									reel.winner.reviewPercentage,
+								);
+								return (
+									<div
+										key={r}
+										className={`sr-reel ${isLocked ? 'sr-reel--locked' : ''} ${isChoosing ? 'sr-reel--choosing' : ''}`}
+									>
+										<span className="sr-reel-index">{`0${r + 1}`}</span>
+										<span className="sr-reel-marker sr-reel-marker--left" />
+										<span className="sr-reel-marker sr-reel-marker--right" />
+
+										<div
+											className="sr-reel-viewport"
+											ref={(el) => {
+												reelViewportRefs.current[r] = el;
+											}}
+										>
+											<div
+												className="sr-reel-track"
+												ref={(el) => {
+													reelTrackRefs.current[r] = el;
+												}}
+											>
+												{reel.items.map((game, idx) => {
+													const isReelWinner = idx === reel.winnerIndex;
+													const dim = (phase !== 'spinning' || isLocked) && !isReelWinner;
+													const highlightWinner = (isLocked || isChoosing || phase === 'idle') && isReelWinner;
+													return (
+														<div
+															key={`${game.appid}-${idx}`}
+															className={`sr-reel-card ${highlightWinner ? 'sr-reel-card--winner' : ''} ${dim ? 'sr-reel-card--dim' : ''}`}
+														>
+															<GameCover game={game} compactFallback />
+														</div>
+													);
+												})}
+											</div>
+										</div>
+
+										<div className="sr-reel-caption">
+											<div className="sr-reel-title">{reel.winner.name}</div>
+											<div className="sr-reel-meta">
+												<span className="sr-badge">
+													{s.formatPlaytime(reel.winner.minutesPlayed)}
+												</span>
+												{revLabel && (
+													<span
+														className={`sr-badge ${reel.winner.reviewScore >= 6 ? 'sr-badge--review-pos' : reel.winner.reviewScore === 5 ? 'sr-badge--review-mixed' : 'sr-badge--review-neg'}`}
+													>
+														{revLabel}
+													</span>
+												)}
+											</div>
+											<span className="sr-reel-cta">{s.chooseGameButton}</span>
+										</div>
+
+										{isChoosing && (
+											<button
+												type="button"
+												className="sr-reel-hitarea"
+												aria-label={`${s.chooseGameButton}: ${reel.winner.name}`}
+												onClick={() => handleSelectCandidate(reel.winner)}
+											/>
+										)}
+									</div>
+								);
+							})}
 						</div>
 					) : (
 						<>
@@ -1063,48 +1704,82 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 							</div>
 
 							<div className="sr-winner-actions">
+								<div className="sr-winner-actions-row">
+									<button
+										type="button"
+										className={`sr-btn sr-btn--row1 ${winner.installed ? 'sr-btn--play' : 'sr-btn--install'}`}
+										onClick={handlePrimaryAction}
+									>
+										{winner.installed ? <PlayIcon /> : <InstallIcon />}
+										<span>{winner.installed ? s.playButton : s.installButton}</span>
+									</button>
+
+									<button type="button" className="sr-btn sr-btn--row1 sr-btn--secondary" onClick={startSpin}>
+										<RefreshIcon />
+										<span>{s.spinAgainButton}</span>
+									</button>
+								</div>
+
+								<div className="sr-winner-actions-row">
+									<button
+										type="button"
+										className="sr-btn sr-btn--row2 sr-btn--library"
+										title={s.libraryTooltip}
+										onClick={handleOpenLibrary}
+									>
+										<LibraryIcon />
+										<span>{s.libraryButton}</span>
+									</button>
+
+									<button
+										type="button"
+										className="sr-btn sr-btn--row2 sr-btn--store"
+										title={s.storeTooltip}
+										onClick={handleOpenStore}
+									>
+										<StoreIcon />
+										<span>{s.storeButton}</span>
+									</button>
+
+									<button
+										type="button"
+										className="sr-btn sr-btn--row2 sr-btn--icon-only"
+										title={s.excludeButtonTooltip}
+										aria-label={s.excludeButtonTooltip}
+										onClick={handleExcludeWinner}
+									>
+										<BanIcon />
+									</button>
+								</div>
+							</div>
+						</div>
+					) : phase === 'choosing' && candidates.length > 0 ? (
+						<div className="sr-idle-box">
+							<span className="sr-idle-hint">{s.pickHint(candidates.length)}</span>
+							<div className="sr-idle-actions">
+								<div className="sr-seg sr-seg--footer" title={s.drawCountTooltip}>
+									{DRAW_COUNTS.map((cnt) => {
+										const active = settings.drawCount === cnt;
+										return (
+											<button
+												key={cnt}
+												type="button"
+												aria-pressed={active}
+												className={`sr-seg-btn ${active ? 'sr-seg-btn--active' : ''}`}
+												onClick={() => handleDrawCountChange(cnt)}
+											>
+												{cnt === 3 ? s.drawCount3 : s.drawCount1}
+											</button>
+										);
+									})}
+								</div>
 								<button
 									type="button"
-									className={`sr-btn ${winner.installed ? 'sr-btn--play' : 'sr-btn--install'}`}
-									onClick={handlePrimaryAction}
+									className="sr-btn sr-btn--secondary"
+									onClick={startSpin}
 								>
-									{winner.installed ? <PlayIcon /> : <InstallIcon />}
-									<span>{winner.installed ? s.playButton : s.installButton}</span>
-								</button>
-
-								<button
-									type="button"
-									className="sr-btn sr-btn--library"
-									title={s.libraryTooltip}
-									onClick={handleOpenLibrary}
-								>
-									<LibraryIcon />
-									<span>{s.libraryButton}</span>
-								</button>
-
-								<button
-									type="button"
-									className="sr-btn sr-btn--store"
-									title={s.storeTooltip}
-									onClick={handleOpenStore}
-								>
-									<StoreIcon />
-									<span>{s.storeButton}</span>
-								</button>
-
-								<button type="button" className="sr-btn sr-btn--secondary" onClick={startSpin}>
 									<RefreshIcon />
 									<span>{s.spinAgainButton}</span>
-								</button>
-
-								<button
-									type="button"
-									className="sr-btn sr-btn--icon-only"
-									title={s.excludeButtonTooltip}
-									aria-label={s.excludeButtonTooltip}
-									onClick={handleExcludeWinner}
-								>
-									<BanIcon />
 								</button>
 							</div>
 						</div>
@@ -1113,20 +1788,41 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 							<span className="sr-idle-hint">
 								{snapshot.pool.length > 0 ? s.idleHint : s.emptyFilterDesc}
 							</span>
-							<button
-								type="button"
-								className="sr-btn sr-btn--spin"
-								disabled={phase === 'spinning' || snapshot.pool.length === 0}
-								onClick={startSpin}
-							>
-								<span className="sr-btn-wheel" ref={spinBtnWheelRef}>
-									<RouletteIcon />
-								</span>
-								<span>{phase === 'spinning' ? s.spinningButton : s.spinButton}</span>
-							</button>
+							<div className="sr-idle-actions">
+								<div className="sr-seg sr-seg--footer" title={s.drawCountTooltip}>
+									{DRAW_COUNTS.map((cnt) => {
+										const active = settings.drawCount === cnt;
+										return (
+											<button
+												key={cnt}
+												type="button"
+												disabled={phase === 'spinning'}
+												aria-pressed={active}
+												className={`sr-seg-btn ${active ? 'sr-seg-btn--active' : ''}`}
+												onClick={() => handleDrawCountChange(cnt)}
+											>
+												{cnt === 3 ? s.drawCount3 : s.drawCount1}
+											</button>
+										);
+									})}
+								</div>
+								<button
+									type="button"
+									className="sr-btn sr-btn--spin"
+									disabled={phase === 'spinning' || snapshot.pool.length === 0}
+									onClick={startSpin}
+								>
+									<span className="sr-btn-wheel" ref={spinBtnWheelRef}>
+										<RouletteIcon />
+									</span>
+									<span>{phase === 'spinning' ? s.spinningButton : s.spinButton}</span>
+								</button>
+							</div>
 						</div>
 					)}
 				</div>
+				</>
+				)}
 			</div>
 		</div>
 	);

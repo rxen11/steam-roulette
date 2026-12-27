@@ -30,9 +30,10 @@ A standalone roulette inside Steam for the games you bought and never played.
 
 - Adds a roulette button to your Steam Library and opens anywhere in Steam with a customizable shortcut (default **`Ctrl+Alt+R`**; settings in the `Steam` menu and `Steam → Settings`).
 - Filters **games only** — skips DLC, software, tools, soundtracks, demos, hidden and unreleased items.
-- Modes: **Never played**, **< 2 hours**, **All**, plus a one-click **Installed** toggle and **multi-select Genre / Controller** filter.
+- Modes: **Never played**, **< 2 hours**, **Long unplayed** (6 months / 1 year), **All**, plus a one-click **Installed** toggle and **multi-select Genre / Controller** filter.
+- Switch between **1 game** and **3 games** (three synchronized vertical slot reels — pick your favorite).
 - Filters out giveaway junk locally using Steam review scores (**Any**, **Positive+**, **Very Positive+**), Steam collections, an optional **Hide F2P** toggle, and a personal exclude button (`⊘`).
-- Shows how many games you still haven't touched, remembers the last rolled game across restarts, with optional click sounds and **EN / RU** UI.
+- Shows how many games you still haven't touched, keeps a **roll history** (up to 50 entries with a *Played after roll* badge), remembers the last rolled game across restarts, with optional click sounds and **EN / RU** UI.
 - Lets you **Play / Install**, jump straight to the game in your **Library**, or open its **Store** page right from the result card.
 
 ## Screenshots
@@ -93,9 +94,10 @@ cd ..\..\installer && cargo test && cargo build --release
 
 - Добавляет кнопку рулетки в библиотеку Steam и открывается из любого раздела по настраиваемой горячей клавише (по умолчанию **`Ctrl+Alt+R`**; настройки в меню `Steam` и в `Steam → Настройки`).
 - Берёт **только игры** — без DLC, программ, инструментов, саундтреков, демо, скрытых и невышедших.
-- Фильтры: **Ни разу**, **< 2 часов**, **Все игры**, плюс быстрый тумблер **Установленные** и мультивыбор **Жанров / Геймпада**.
+- Фильтры: **Ни разу**, **< 2 часов**, **Давно не играл** (6 месяцев / 1 год), **Все игры**, плюс быстрый тумблер **Установленные** и мультивыбор **Жанров / Геймпада**.
+- Режим **1 игра / 3 игры** — три синхронных вертикальных барабана, можно выбрать одну из трёх игр.
 - Отсекает мусор с раздач локально по отзывам Steam (**Любые**, **Положит.+**, **Очень положит.+**), по коллекциям Steam, тумблеру **Скрывать F2P** и кнопке исключения (`⊘`).
-- Показывает, сколько игр ещё не запускались, запоминает последнюю выпавшую игру, есть отключаемые щелчки и переключение **RU / EN**.
+- Показывает, сколько игр ещё не запускались, ведёт **историю выпадений** (до 50 записей с пометкой *«Запускал после выпадения»*), запоминает последнюю выпавшую игру, есть отключаемые щелчки и переключение **RU / EN**.
 - Из выпавшей карточки можно сразу нажать **Играть / Установить**, перейти в **Библиотеку** или открыть **Магазин**.
 
 ### Установка и удаление (Windows)

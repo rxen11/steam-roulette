@@ -1,4 +1,11 @@
-import type { FilterMode, GenreId, LanguagePref, ResolvedLanguage, ReviewTier } from './types.ts';
+import type {
+	FilterMode,
+	GenreId,
+	LanguagePref,
+	ResolvedLanguage,
+	ReviewTier,
+	StaleThreshold,
+} from './types.ts';
 
 export interface Strings {
 	pluginTitle: string;
@@ -6,7 +13,22 @@ export interface Strings {
 	statsSummary: (totalGames: number, unplayedGames: number) => string;
 	filterUnplayed: string;
 	filterUnder2h: string;
+	filterStale: string;
 	filterAll: string;
+	stale6m: string;
+	stale1y: string;
+	stale6mShort: string;
+	stale1yShort: string;
+	staleThresholdLabel: string;
+	drawCountLabel: string;
+	drawCount1: string;
+	drawCount3: string;
+	drawCountTooltip: string;
+	pickHint: (count: number) => string;
+	chooseGameButton: string;
+	emptyStaleTitle: string;
+	emptyStaleDesc: string;
+	switchToStale6m: string;
 	genreLabel: string;
 	genreAny: string;
 	genreClear: string;
@@ -51,6 +73,13 @@ export interface Strings {
 	resetAllFiltersTooltip: string;
 	soundOnTooltip: string;
 	soundOffTooltip: string;
+	historyTooltip: string;
+	historyTitle: string;
+	historyClearButton: string;
+	historyBackButton: string;
+	historyEmptyTitle: string;
+	historyEmptyDesc: string;
+	historyPlayedAfterBadge: string;
 	filtersToggleTooltip: string;
 	closeTooltip: string;
 	collectionLabel: string;
@@ -170,7 +199,27 @@ const RU: Strings = {
 	statsSummary: (total, unplayed) => `Из ${total} игр ты не запустил ${unplayed}`,
 	filterUnplayed: 'Ни разу',
 	filterUnder2h: '< 2 часов',
+	filterStale: 'Давно не играл',
 	filterAll: 'Все игры',
+	stale6m: '6 месяцев',
+	stale1y: '1 год',
+	stale6mShort: '6 мес.',
+	stale1yShort: '1 год',
+	staleThresholdLabel: 'Не запускал больше:',
+	drawCountLabel: 'Выпадает:',
+	drawCount1: '1 игра',
+	drawCount3: '3 игры',
+	drawCountTooltip: 'Выпадает 1 игра или 3 разных на выбор',
+	pickHint: (count) =>
+		count === 1
+			? 'Нашлась только одна подходящая игра — нажми, чтобы выбрать её'
+			: count === 2
+				? 'Выбери одну из двух подходящих игр'
+				: 'Выбери одну из трёх выпавших игр',
+	chooseGameButton: 'Выбрать',
+	emptyStaleTitle: 'Нет давно забытых игр',
+	emptyStaleDesc: 'Попробуй порог «6 месяцев», другой режим или ослабь активные фильтры.',
+	switchToStale6m: 'Порог: 6 месяцев',
 	genreLabel: 'Жанры',
 	genreAny: 'Любой',
 	genreClear: 'Очистить',
@@ -235,6 +284,13 @@ const RU: Strings = {
 	resetAllFiltersTooltip: 'Сбросить все активные фильтры',
 	soundOnTooltip: 'Щелчки включены (нажми, чтобы выключить)',
 	soundOffTooltip: 'Щелчки выключены (нажми, чтобы включить)',
+	historyTooltip: 'История выпадений',
+	historyTitle: 'История выпадений',
+	historyClearButton: 'Очистить историю',
+	historyBackButton: 'Назад',
+	historyEmptyTitle: 'История пока пуста',
+	historyEmptyDesc: 'После прокрутки здесь появятся последние выпавшие игры (до 50 записей).',
+	historyPlayedAfterBadge: 'Запускал после выпадения',
 	filtersToggleTooltip: 'Источники и исключения',
 	closeTooltip: 'Закрыть (Esc)',
 	collectionLabel: 'Коллекция',
@@ -284,7 +340,27 @@ const EN: Strings = {
 	statsSummary: (total, unplayed) => `Out of ${total} games, you haven't launched ${unplayed}`,
 	filterUnplayed: 'Never played',
 	filterUnder2h: '< 2 hours',
+	filterStale: 'Long unplayed',
 	filterAll: 'All games',
+	stale6m: '6 months',
+	stale1y: '1 year',
+	stale6mShort: '6m',
+	stale1yShort: '1y',
+	staleThresholdLabel: 'Not played for:',
+	drawCountLabel: 'Draw:',
+	drawCount1: '1 game',
+	drawCount3: '3 games',
+	drawCountTooltip: 'Roll 1 game or pick from 3 distinct games',
+	pickHint: (count) =>
+		count === 1
+			? 'Only one matching game found — click it to select'
+			: count === 2
+				? 'Pick one of the two matching games'
+				: 'Pick one of the three rolled games',
+	chooseGameButton: 'Pick',
+	emptyStaleTitle: 'No long-unplayed games',
+	emptyStaleDesc: 'Try switching the threshold to 6 months, picking another mode, or relaxing filters.',
+	switchToStale6m: 'Use 6 months',
 	genreLabel: 'Genres',
 	genreAny: 'Any',
 	genreClear: 'Clear',
@@ -349,6 +425,13 @@ const EN: Strings = {
 	resetAllFiltersTooltip: 'Reset all active filters',
 	soundOnTooltip: 'Click sounds on (click to mute)',
 	soundOffTooltip: 'Click sounds muted (click to enable)',
+	historyTooltip: 'Roll history',
+	historyTitle: 'Roll history',
+	historyClearButton: 'Clear history',
+	historyBackButton: 'Back',
+	historyEmptyTitle: 'No rolls yet',
+	historyEmptyDesc: 'Games you roll will appear here (up to 50 most recent entries).',
+	historyPlayedAfterBadge: 'Played after roll',
 	filtersToggleTooltip: 'Sources & exclusions',
 	closeTooltip: 'Close (Esc)',
 	collectionLabel: 'Collection',
@@ -402,9 +485,19 @@ export function getFilterLabel(mode: FilterMode, s: Strings): string {
 			return s.filterUnplayed;
 		case 'under2h':
 			return s.filterUnder2h;
+		case 'stale':
+			return s.filterStale;
 		case 'all':
 			return s.filterAll;
 	}
+}
+
+export function getStaleThresholdLabel(threshold: StaleThreshold, s: Strings): string {
+	return threshold === '1y' ? s.stale1y : s.stale6m;
+}
+
+export function getStaleThresholdShortLabel(threshold: StaleThreshold, s: Strings): string {
+	return threshold === '1y' ? s.stale1yShort : s.stale6mShort;
 }
 
 export function getReviewTierLabel(tier: ReviewTier, s: Strings): string {

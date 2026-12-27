@@ -5,6 +5,17 @@ export const WINNER_INDEX = 34;
 export const SPIN_DURATION_MS = 4600;
 export const SPIN_EASING_CSS = 'cubic-bezier(0.08, 0.88, 0.14, 1)';
 
+export const TRIPLE_WINNER_INDICES = [24, 24, 24] as const;
+export const TRIPLE_TAPE_LENGTHS = [30, 30, 30] as const;
+export const TRIPLE_SPIN_DURATIONS_MS = [4000, 4000, 4000] as const;
+
+export interface ReelPlan {
+	items: GameEntry[];
+	winner: GameEntry;
+	winnerIndex: number;
+	durationMs: number;
+}
+
 export interface TapePlan {
 	items: GameEntry[];
 	winner: GameEntry;
@@ -37,6 +48,47 @@ export function pickWinner(
 }
 
 /**
+ * Picks up to `count` distinct games from `pool`.
+ * Avoids repeating `lastWinnerId` when enough unique games exist to fill the draw.
+ */
+export function pickDistinctWinners(
+	pool: readonly GameEntry[],
+	count: number,
+	lastWinnerId: number | null = null,
+	rng: RngFn = Math.random,
+): GameEntry[] {
+	if (pool.length === 0 || count <= 0) return [];
+
+	const seen = new Set<number>();
+	const unique: GameEntry[] = [];
+	for (const game of pool) {
+		if (!seen.has(game.appid)) {
+			seen.add(game.appid);
+			unique.push(game);
+		}
+	}
+
+	const target = Math.min(Math.floor(count), unique.length);
+	if (target <= 0) return [];
+	if (target === 1) {
+		const single = pickWinner(unique, lastWinnerId, rng);
+		return single ? [single] : [];
+	}
+
+	const withoutLast =
+		lastWinnerId !== null ? unique.filter((g) => g.appid !== lastWinnerId) : unique;
+	const source = withoutLast.length >= target ? [...withoutLast] : [...unique];
+
+	for (let i = source.length - 1; i > 0; i--) {
+		const j = pickRandomIndex(i + 1, rng);
+		const tmp = source[i];
+		source[i] = source[j];
+		source[j] = tmp;
+	}
+	return source.slice(0, target);
+}
+
+/**
  * Builds the horizontal roulette cover tape with the winning game pinned at WINNER_INDEX.
  * Avoids repeating adjacent covers (and recent cards when pool size permits).
  */
@@ -44,8 +96,9 @@ export function buildSpinPlan(
 	pool: readonly GameEntry[],
 	lastWinnerId: number | null = null,
 	rng: RngFn = Math.random,
+	forcedWinner?: GameEntry,
 ): TapePlan | null {
-	const winner = pickWinner(pool, lastWinnerId, rng);
+	const winner = forcedWinner ?? pickWinner(pool, lastWinnerId, rng);
 	if (!winner) return null;
 
 	const items: GameEntry[] = new Array(TAPE_LENGTH);
@@ -222,4 +275,96 @@ export function cardIndexUnderPointer(
 	const stride = cardWidth + cardGap;
 	const pointerInTrack = scrollPx + viewportWidth / 2;
 	return Math.max(0, Math.floor(pointerInTrack / stride));
+}
+
+/**
+ * Builds 1..3 synchronized vertical slot-reel plans for triple-draw mode.
+ * All reels share identical length, speed, easing, and stop timing.
+ */
+export function buildTripleSpinPlans(
+	pool: readonly GameEntry[],
+	winners: readonly GameEntry[],
+	rng: RngFn = Math.random,
+): ReelPlan[] {
+	if (pool.length === 0 || winners.length === 0) return [];
+	const reelCount = Math.min(winners.length, 3);
+	const plans: ReelPlan[] = [];
+
+	for (let r = 0; r < reelCount; r++) {
+		const winner = winners[r];
+		const winnerIndex = TRIPLE_WINNER_INDICES[r];
+		const total = TRIPLE_TAPE_LENGTHS[r];
+		const durationMs = TRIPLE_SPIN_DURATIONS_MS[r];
+		const items: GameEntry[] = new Array(total);
+		const recentWindow = Math.min(3, Math.max(1, pool.length - 1));
+
+		for (let i = 0; i < total; i++) {
+			if (i === winnerIndex) {
+				items[i] = winner;
+				continue;
+			}
+			const forbidden = new Set<number>();
+			for (let back = 1; back <= recentWindow && i - back >= 0; back++) {
+				forbidden.add(items[i - back].appid);
+			}
+			if (pool.length >= 3 && Math.abs(i - winnerIndex) <= 1) {
+				forbidden.add(winner.appid);
+			}
+			let chosen = pool[pickRandomIndex(pool.length, rng)];
+			for (let attempt = 0; attempt < 16 && forbidden.has(chosen.appid); attempt++) {
+				chosen = pool[pickRandomIndex(pool.length, rng)];
+			}
+			items[i] = chosen;
+		}
+
+		plans.push({
+			items,
+			winner,
+			winnerIndex,
+			durationMs,
+		});
+	}
+
+	return plans;
+}
+
+/**
+ * Builds compact static preview reels for idle state in 3-game mode.
+ * Center cards are distinct across reels whenever pool size permits.
+ */
+export function buildTriplePreviewReels(
+	pool: readonly GameEntry[],
+	desiredCount = 3,
+	rng: RngFn = Math.random,
+): ReelPlan[] {
+	if (pool.length === 0 || desiredCount <= 0) return [];
+	const centers = pickDistinctWinners(pool, Math.min(desiredCount, 3), null, rng);
+	const total = 5;
+	const winnerIndex = 2;
+
+	return centers.map((center, r) => {
+		const others = pool.filter((g) => g.appid !== center.appid);
+		const items: GameEntry[] = new Array(total);
+		for (let i = 0; i < total; i++) {
+			if (i === winnerIndex) {
+				items[i] = center;
+				continue;
+			}
+			if (others.length === 0) {
+				items[i] = center;
+				continue;
+			}
+			let chosen = others[pickRandomIndex(others.length, rng)];
+			for (let attempt = 0; attempt < 8 && i > 0 && items[i - 1]?.appid === chosen.appid; attempt++) {
+				chosen = others[pickRandomIndex(others.length, rng)];
+			}
+			items[i] = chosen;
+		}
+		return {
+			items,
+			winner: center,
+			winnerIndex,
+			durationMs: TRIPLE_SPIN_DURATIONS_MS[r] ?? TRIPLE_SPIN_DURATIONS_MS[0],
+		};
+	});
 }

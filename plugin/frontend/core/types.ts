@@ -1,4 +1,11 @@
-export type FilterMode = 'unplayed' | 'under2h' | 'all';
+export type FilterMode = 'unplayed' | 'under2h' | 'stale' | 'all';
+export type StaleThreshold = '6m' | '1y';
+export type DrawCount = 1 | 3;
+
+export interface RollHistoryEntry {
+	appid: number;
+	rolledAt: number; // unix seconds
+}
 export type ReviewTier = 'any' | 'positive' | 'very_positive';
 export type GenreId =
 	| 'action'
@@ -20,12 +27,15 @@ export type ResolvedLanguage = 'ru' | 'en';
 
 export interface RouletteSettings {
 	filter: FilterMode;
+	staleThreshold: StaleThreshold;
+	drawCount: DrawCount;
 	minReviewTier: ReviewTier;
 	genres: GenreId[];
 	installedOnly: boolean;
 	hotkeyEnabled: boolean;
 	hotkey: string;
 	lastWinnerAppId: number;
+	rollHistory: RollHistoryEntry[];
 	collectionId: string;
 	excludedAppIds: number[];
 	hideLibraryButton: boolean;
@@ -38,12 +48,15 @@ export interface RouletteSettings {
 
 export const DEFAULT_SETTINGS: RouletteSettings = {
 	filter: 'unplayed',
+	staleThreshold: '6m',
+	drawCount: 1,
 	minReviewTier: 'any',
 	genres: [],
 	installedOnly: false,
 	hotkeyEnabled: true,
 	hotkey: 'Ctrl+Alt+KeyR',
 	lastWinnerAppId: 0,
+	rollHistory: [],
 	collectionId: '',
 	excludedAppIds: [],
 	hideLibraryButton: false,
@@ -88,6 +101,7 @@ export interface LibraryStats {
 	totalGames: number;
 	unplayedGames: number;
 	under2hGames: number;
+	staleGames: number;
 	filteredCount: number;
 }
 

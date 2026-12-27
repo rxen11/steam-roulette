@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
 	APP_TYPE_GAME,
+	STALE_THRESHOLD_SECONDS,
 	computeGenreCounts,
 	computeLibrarySnapshot,
 	filterGamesByMode,
 	isEligibleGame,
 	isNeverLaunched,
+	isStaleGame,
 	matchesGenres,
 	meetsReviewTier,
 } from '../frontend/core/library.ts';
@@ -243,5 +245,69 @@ describe('library filtering and stats', () => {
 		assert.equal(counts.coop, 1);
 		assert.equal(counts.controller, 1);
 		assert.equal(counts.rpg, 0);
+	});
+
+	it('filters stale ("haven\'t played in a while") games using explicit current timestamp', () => {
+		const nowSec = 1_800_000_000;
+		const sixM = STALE_THRESHOLD_SECONDS['6m'];
+		const oneY = STALE_THRESHOLD_SECONDS['1y'];
+
+		const neverPlayed = makeGame({ appid: 1, lastPlayed: 0 });
+		const recent = makeGame({ appid: 2, lastPlayed: nowSec - sixM + 60, minutesPlayed: 100 });
+		const exact6m = makeGame({ appid: 3, lastPlayed: nowSec - sixM, minutesPlayed: 120 });
+		const almost1y = makeGame({ appid: 4, lastPlayed: nowSec - oneY + 1, minutesPlayed: 500 });
+		const exact1y = makeGame({ appid: 5, lastPlayed: nowSec - oneY, minutesPlayed: 300 });
+		const futureTs = makeGame({ appid: 6, lastPlayed: nowSec + 3600, minutesPlayed: 10 });
+		const list = [neverPlayed, recent, exact6m, almost1y, exact1y, futureTs];
+
+		assert.equal(isStaleGame(neverPlayed, '6m', nowSec), false);
+		assert.equal(isStaleGame(neverPlayed, '1y', nowSec), false);
+		assert.equal(isStaleGame(recent, '6m', nowSec), false);
+		assert.equal(isStaleGame(exact6m, '6m', nowSec), true);
+		assert.equal(isStaleGame(exact6m, '1y', nowSec), false);
+		assert.equal(isStaleGame(almost1y, '1y', nowSec), false);
+		assert.equal(isStaleGame(exact1y, '1y', nowSec), true);
+		assert.equal(isStaleGame(futureTs, '6m', nowSec), false);
+
+		assert.deepEqual(
+			filterGamesByMode(list, 'stale', '6m', nowSec).map((g) => g.appid),
+			[3, 4, 5],
+		);
+		assert.deepEqual(
+			filterGamesByMode(list, 'stale', '1y', nowSec).map((g) => g.appid),
+			[5],
+		);
+
+		const snap6m = computeLibrarySnapshot(
+			list,
+			{
+				filter: 'stale',
+				staleThreshold: '6m',
+				includeFamilySharing: false,
+				includeHidden: false,
+				hideFreeToPlay: false,
+			},
+			null,
+			nowSec,
+		);
+		assert.deepEqual(snap6m.pool.map((g) => g.appid), [3, 4, 5]);
+		assert.equal(snap6m.stats.staleGames, 3);
+		assert.equal(snap6m.stats.filteredCount, 3);
+
+		const snap1y = computeLibrarySnapshot(
+			list,
+			{
+				filter: 'stale',
+				staleThreshold: '1y',
+				includeFamilySharing: false,
+				includeHidden: false,
+				hideFreeToPlay: false,
+			},
+			null,
+			nowSec,
+		);
+		assert.deepEqual(snap1y.pool.map((g) => g.appid), [5]);
+		assert.equal(snap1y.stats.staleGames, 1);
+		assert.equal(snap1y.stats.filteredCount, 1);
 	});
 });

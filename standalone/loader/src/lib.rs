@@ -38,7 +38,7 @@ pub static STEAM_ROULETTE_LOADER_MARKER: [u16; 33] = [
 /// Embedded ASCII version tag parsed by the installer for Smart Update detection.
 #[used]
 #[no_mangle]
-pub static STEAM_ROULETTE_LOADER_VERSION: [u8; 13] = *b"SR_VER:2.0.1\0";
+pub static STEAM_ROULETTE_LOADER_VERSION: [u8; 13] = *b"SR_VER:2.1.0\0";
 
 static YIELD_LOGGED: AtomicBool = AtomicBool::new(false);
 
@@ -144,7 +144,7 @@ pub unsafe extern "system" fn DllMain(
             if let Some(p) = log_path() {
                 let _ = fs::remove_file(p);
             }
-            log_line("Loaded into steamwebhelper.exe browser process (v2.0.1)");
+            log_line("Loaded into steamwebhelper.exe browser process (v2.1.0)");
 
             match iat::patch_main_exe_iat(
                 "libcef.dll",

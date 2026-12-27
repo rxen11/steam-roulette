@@ -440,3 +440,61 @@ export function mountReactIntoHost(host: Element, node: React.ReactNode): ReactR
 	root.render(node);
 	return root;
 }
+
+export interface WindowControlsCutout {
+	width: number;
+	height: number;
+}
+
+const DEFAULT_WINDOW_CONTROLS_CUTOUT: WindowControlsCutout = { width: 96, height: 32 };
+
+/**
+ * Measures the top-right Minimize / Maximize / Close button cluster in Steam's desktop
+ * window so our modal backdrop dims and blocks the entire top bar except those 3 controls.
+ */
+export function measureSteamWindowControlsCutout(doc: Document): WindowControlsCutout {
+	const win = doc.defaultView;
+	const viewportW = win?.innerWidth ?? 0;
+	try {
+		const container = doc.querySelector('.title-bar-actions') as HTMLElement | null;
+		if (container) {
+			const controlButtons = container.querySelectorAll<HTMLElement>(
+				'.minimizeButton, .maximizeButton, .restoreButton, .closeButton',
+			);
+			let minLeft = Infinity;
+			let maxBottom = 0;
+			let found = 0;
+			for (const btn of controlButtons) {
+				const r = btn.getBoundingClientRect();
+				if (r.width < 12 || r.height < 12 || r.top > 12 || r.bottom > 48) continue;
+				minLeft = Math.min(minLeft, r.left);
+				maxBottom = Math.max(maxBottom, r.bottom);
+				found++;
+			}
+			if (found > 0 && viewportW > minLeft) {
+				return {
+					width: Math.max(72, Math.min(180, Math.ceil(viewportW - minLeft))),
+					height: Math.max(24, Math.min(48, Math.ceil(maxBottom))),
+				};
+			}
+
+			const rect = container.getBoundingClientRect();
+			if (
+				viewportW > rect.left &&
+				rect.top <= 6 &&
+				rect.width >= 48 &&
+				rect.height >= 20 &&
+				rect.height <= 48 &&
+				rect.right >= viewportW - 16
+			) {
+				return {
+					width: Math.max(72, Math.min(180, Math.ceil(viewportW - rect.left))),
+					height: Math.max(24, Math.min(48, Math.ceil(rect.bottom))),
+				};
+			}
+		}
+	} catch {
+		// Fall back to Steam DesktopUI's default 3 x 32px control strip
+	}
+	return DEFAULT_WINDOW_CONTROLS_CUTOUT;
+}

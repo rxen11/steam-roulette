@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const STANDALONE_VERSION: &str = "2.0.1";
+pub const STANDALONE_VERSION: &str = "2.1.0";
 const LOADER_MARKER: &str = "Steam Roulette Standalone Loader";
 const VERSION_PREFIX: &[u8] = b"SR_VER:";
 

@@ -2,14 +2,20 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
 	TAPE_LENGTH,
+	TRIPLE_SPIN_DURATIONS_MS,
+	TRIPLE_TAPE_LENGTHS,
+	TRIPLE_WINNER_INDICES,
 	WINNER_INDEX,
 	buildPreviewTape,
 	buildRestoredPlan,
 	buildSpinPlan,
+	buildTriplePreviewReels,
+	buildTripleSpinPlans,
 	cardIndexUnderPointer,
 	computeDomTargetScrollPx,
 	computeTargetScrollPx,
 	evaluateSpinBezier,
+	pickDistinctWinners,
 } from '../frontend/core/roulette.ts';
 import type { GameEntry } from '../frontend/core/types.ts';
 
@@ -132,5 +138,79 @@ describe('roulette tape and physics', () => {
 		// Also works for a single-game pool
 		const singleRestored = buildRestoredPlan([winner], winner, seededRng(11));
 		assert.equal(singleRestored.items[singleRestored.winnerIndex].appid, winner.appid);
+	});
+
+	it('picks up to 3 distinct games and handles pools of 0, 1, 2, or duplicate appids', () => {
+		assert.deepEqual(pickDistinctWinners([], 3, null, seededRng(1)), []);
+
+		const one = makePool(1);
+		assert.deepEqual(pickDistinctWinners(one, 3, one[0].appid, seededRng(1)).map((g) => g.appid), [1000]);
+
+		const two = makePool(2);
+		const pickedTwo = pickDistinctWinners(two, 3, two[0].appid, seededRng(2));
+		assert.equal(pickedTwo.length, 2);
+		assert.equal(new Set(pickedTwo.map((g) => g.appid)).size, 2);
+
+		// Duplicate entries in pool must never produce duplicate cards
+		const dupes = [two[0], two[0], two[1], two[1]];
+		const pickedDupes = pickDistinctWinners(dupes, 3, null, seededRng(3));
+		assert.equal(pickedDupes.length, 2);
+		assert.equal(new Set(pickedDupes.map((g) => g.appid)).size, 2);
+
+		const ten = makePool(10);
+		for (let seed = 1; seed <= 20; seed++) {
+			const pickedThree = pickDistinctWinners(ten, 3, ten[0].appid, seededRng(seed));
+			assert.equal(pickedThree.length, 3);
+			assert.equal(new Set(pickedThree.map((g) => g.appid)).size, 3);
+			assert.ok(!pickedThree.some((g) => g.appid === ten[0].appid));
+		}
+
+		const plan = buildSpinPlan(ten, null, seededRng(5), ten[7]);
+		assert.ok(plan);
+		assert.equal(plan.winner.appid, ten[7].appid);
+		assert.equal(plan.items[WINNER_INDEX].appid, ten[7].appid);
+	});
+
+	it('builds synchronized vertical triple-reel plans and distinct idle previews', () => {
+		assert.deepEqual(buildTripleSpinPlans([], [], seededRng(1)), []);
+		assert.deepEqual(buildTriplePreviewReels([], 3, seededRng(1)), []);
+
+		const pool = makePool(12);
+		const winners = pickDistinctWinners(pool, 3, null, seededRng(17));
+		const plans = buildTripleSpinPlans(pool, winners, seededRng(19));
+		assert.equal(plans.length, 3);
+		assert.equal(new Set(plans.map((p) => p.winner.appid)).size, 3);
+
+		for (let r = 0; r < 3; r++) {
+			assert.equal(plans[r].items.length, TRIPLE_TAPE_LENGTHS[r]);
+			assert.equal(plans[r].winnerIndex, TRIPLE_WINNER_INDICES[r]);
+			assert.equal(plans[r].durationMs, TRIPLE_SPIN_DURATIONS_MS[r]);
+			assert.equal(plans[r].items[plans[r].winnerIndex].appid, winners[r].appid);
+			// Ensure peeking neighbors exist above and below the winner
+			assert.ok(plans[r].winnerIndex >= 2);
+			assert.ok(plans[r].items.length - plans[r].winnerIndex >= 3);
+			for (let i = 1; i < plans[r].items.length; i++) {
+				assert.notEqual(plans[r].items[i].appid, plans[r].items[i - 1].appid);
+			}
+		}
+		assert.equal(plans[0].items.length, plans[1].items.length);
+		assert.equal(plans[1].items.length, plans[2].items.length);
+		assert.equal(plans[0].winnerIndex, plans[1].winnerIndex);
+		assert.equal(plans[1].winnerIndex, plans[2].winnerIndex);
+		assert.equal(plans[0].durationMs, plans[1].durationMs);
+		assert.equal(plans[1].durationMs, plans[2].durationMs);
+
+		const previews = buildTriplePreviewReels(pool, 3, seededRng(23));
+		assert.equal(previews.length, 3);
+		assert.equal(new Set(previews.map((p) => p.winner.appid)).size, 3);
+		for (const pr of previews) {
+			assert.equal(pr.items.length, 5);
+			assert.equal(pr.items[pr.winnerIndex].appid, pr.winner.appid);
+		}
+
+		const small = makePool(2);
+		const smallPreviews = buildTriplePreviewReels(small, 3, seededRng(29));
+		assert.equal(smallPreviews.length, 2);
+		assert.equal(new Set(smallPreviews.map((p) => p.winner.appid)).size, 2);
 	});
 });

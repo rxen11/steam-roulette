@@ -4,6 +4,10 @@ export const CARD_WIDTH = 152;
 export const CARD_HEIGHT = 228;
 export const CARD_GAP = 12;
 
+export const REEL_CARD_WIDTH = 140;
+export const REEL_CARD_HEIGHT = 210;
+export const REEL_CARD_GAP = 10;
+
 export const STEAM_ROULETTE_CSS = `
 /* Native Valve-style sidebar button — matched pixel-for-pixel to Steam's 32x32 CollectionsButton */
 .sr-lib-btn-host {
@@ -100,12 +104,22 @@ export const STEAM_ROULETTE_CSS = `
 	100% { box-shadow: 0 0 0 1px #1a9fff, 0 0 22px rgba(26, 159, 255, 0.52); }
 }
 
-/* Modal overlay (no backdrop-filter blur -> keeps Chromium CEF locked at 60/144fps) */
+/* Modal overlay (covers and dims the whole window including Steam's menu bar,
+   with a top-right cutout over Minimize / Maximize / Close so those 3 buttons stay clickable;
+   no backdrop-filter blur -> keeps Chromium CEF locked at 60/144fps) */
 .sr-backdrop {
 	position: fixed;
 	inset: 0;
 	z-index: 9990;
 	background: rgba(8, 11, 16, 0.85);
+	clip-path: polygon(
+		0 0,
+		calc(100% - var(--sr-ctrl-w, 96px)) 0,
+		calc(100% - var(--sr-ctrl-w, 96px)) var(--sr-ctrl-h, 32px),
+		100% var(--sr-ctrl-h, 32px),
+		100% 100%,
+		0 100%
+	);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -380,6 +394,383 @@ export const STEAM_ROULETTE_CSS = `
 
 .sr-dd-menu--wide {
 	min-width: 274px;
+}
+
+.sr-dd-menu--filter {
+	min-width: 248px;
+}
+
+.sr-dd-mode-group {
+	display: flex;
+	flex-direction: column;
+}
+
+.sr-dd-item--full {
+	width: 100%;
+}
+
+.sr-stale-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 5px 10px 7px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+	margin-bottom: 2px;
+}
+
+.sr-stale-label {
+	font-size: 11px;
+	color: #828e9c;
+	white-space: nowrap;
+}
+
+.sr-seg {
+	display: inline-flex;
+	background: #10151d;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 2px;
+	overflow: hidden;
+	flex-shrink: 0;
+}
+
+.sr-seg-btn {
+	appearance: none;
+	border: none;
+	background: transparent;
+	color: #9aa4b0;
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 500;
+	padding: 3px 8px;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.sr-seg-btn:hover {
+	color: #ffffff;
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.sr-seg-btn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.sr-seg--footer .sr-seg-btn {
+	padding: 8px 11px;
+	font-size: 12px;
+}
+
+.sr-drawer-seg-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.sr-drawer-seg-label {
+	font-size: 12px;
+	color: #9aa4b0;
+}
+
+.sr-idle-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	flex-shrink: 0;
+}
+
+/* Triple vertical slot reels (3-game draw mode) */
+.sr-reels {
+	width: 100%;
+	height: 100%;
+	padding: 8px 24px;
+	display: flex;
+	align-items: stretch;
+	justify-content: center;
+	gap: 18px;
+	position: relative;
+	z-index: 5;
+}
+
+.sr-reel {
+	position: relative;
+	width: 244px;
+	max-width: 100%;
+	flex: 0 1 244px;
+	height: 100%;
+	border-radius: 3px;
+	overflow: hidden;
+	background: linear-gradient(180deg, #070b11 0%, #101824 50%, #070b11 100%);
+	border: 1px solid rgba(255, 255, 255, 0.09);
+	box-shadow: inset 0 8px 24px rgba(0, 0, 0, 0.72), 0 4px 14px rgba(0, 0, 0, 0.35);
+	transition: border-color 180ms ease, box-shadow 200ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+	contain: layout style paint;
+}
+
+.sr-reel::before,
+.sr-reel::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 46px;
+	z-index: 4;
+	pointer-events: none;
+	transition: opacity 220ms ease;
+}
+
+.sr-reel::before {
+	top: 0;
+	background: linear-gradient(180deg, #070b11 0%, rgba(7, 11, 17, 0.88) 40%, rgba(7, 11, 17, 0) 100%);
+}
+
+.sr-reel::after {
+	bottom: 0;
+	background: linear-gradient(0deg, #070b11 0%, rgba(7, 11, 17, 0.88) 40%, rgba(7, 11, 17, 0) 100%);
+}
+
+.sr-reel--locked {
+	border-color: rgba(26, 159, 255, 0.56);
+	box-shadow: inset 0 0 26px rgba(26, 159, 255, 0.14), 0 0 18px rgba(26, 159, 255, 0.24);
+}
+
+.sr-reel--choosing::before,
+.sr-reel--choosing::after {
+	opacity: 0;
+}
+
+.sr-reel--choosing {
+	background: linear-gradient(180deg, #161f2d 0%, #101722 72%, #0c121b 100%);
+	border-color: rgba(26, 159, 255, 0.34);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 22px rgba(0, 0, 0, 0.45);
+	cursor: pointer;
+}
+
+.sr-reel--choosing:hover,
+.sr-reel--choosing:focus-visible {
+	outline: none;
+	transform: translateY(-3px);
+	border-color: #1a9fff;
+	box-shadow: 0 0 0 1px rgba(26, 159, 255, 0.8), 0 14px 30px rgba(0, 0, 0, 0.6), 0 0 22px rgba(26, 159, 255, 0.3);
+}
+
+.sr-reel--choosing:active {
+	transform: translateY(-1px) scale(0.99);
+}
+
+.sr-reel-viewport {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	z-index: 2;
+}
+
+.sr-reel-track {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: ${REEL_CARD_GAP}px;
+	will-change: transform;
+	backface-visibility: hidden;
+	transform: translate3d(0, 0, 0);
+}
+
+.sr-reel--choosing .sr-reel-track {
+	transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sr-reel-card {
+	width: ${REEL_CARD_WIDTH}px;
+	height: ${REEL_CARD_HEIGHT}px;
+	flex: 0 0 ${REEL_CARD_HEIGHT}px;
+	border-radius: 3px;
+	overflow: hidden;
+	background: #1a222e;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.52);
+	transition: opacity 220ms ease, border-color 200ms ease, box-shadow 200ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+	contain: layout style paint;
+}
+
+.sr-reel-card--dim {
+	opacity: 0.36;
+}
+
+.sr-reel--choosing .sr-reel-card--dim {
+	opacity: 0;
+}
+
+.sr-reel-card--winner {
+	border-color: rgba(26, 159, 255, 0.72);
+	box-shadow: 0 0 0 1px rgba(26, 159, 255, 0.45), 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 18px rgba(26, 159, 255, 0.25);
+}
+
+.sr-reel--choosing:hover .sr-reel-card--winner,
+.sr-reel--choosing:focus-visible .sr-reel-card--winner {
+	border-color: #66c0f4;
+	transform: scale(1.028);
+	box-shadow: 0 0 0 1px #66c0f4, 0 10px 26px rgba(0, 0, 0, 0.68), 0 0 24px rgba(26, 159, 255, 0.42);
+}
+
+.sr-reel-marker {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 0;
+	height: 0;
+	z-index: 6;
+	pointer-events: none;
+	transition: opacity 200ms ease;
+	border-top: 7px solid transparent;
+	border-bottom: 7px solid transparent;
+}
+
+.sr-reel-marker--left {
+	left: 6px;
+	border-left: 9px solid rgba(26, 159, 255, 0.75);
+}
+
+.sr-reel-marker--right {
+	right: 6px;
+	border-right: 9px solid rgba(26, 159, 255, 0.75);
+}
+
+.sr-reel--locked .sr-reel-marker--left {
+	border-left-color: #66c0f4;
+	filter: drop-shadow(0 0 6px rgba(26, 159, 255, 0.85));
+}
+
+.sr-reel--locked .sr-reel-marker--right {
+	border-right-color: #66c0f4;
+	filter: drop-shadow(0 0 6px rgba(26, 159, 255, 0.85));
+}
+
+.sr-reel--choosing .sr-reel-marker {
+	opacity: 0;
+}
+
+.sr-reel-index {
+	position: absolute;
+	top: 8px;
+	left: 9px;
+	z-index: 6;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	color: #6f7c8c;
+	background: rgba(16, 22, 31, 0.82);
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	border-radius: 2px;
+	padding: 1px 5px;
+	pointer-events: none;
+	transition: opacity 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.sr-reel--locked .sr-reel-index {
+	color: #7cc7ff;
+	border-color: rgba(26, 159, 255, 0.45);
+}
+
+.sr-reel--choosing .sr-reel-index {
+	opacity: 0;
+}
+
+.sr-reel-caption {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 74px;
+	padding: 6px 12px 8px;
+	z-index: 7;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	opacity: 0;
+	transform: translate3d(0, 12px, 0);
+	pointer-events: none;
+	transition: opacity 240ms ease 60ms, transform 280ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
+}
+
+.sr-reel--choosing .sr-reel-caption {
+	opacity: 1;
+	transform: translate3d(0, 0, 0);
+}
+
+.sr-reel-title {
+	width: 100%;
+	text-align: center;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.25;
+	color: #ffffff;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sr-reel-meta {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	max-width: 100%;
+	overflow: hidden;
+	flex-wrap: nowrap;
+}
+
+.sr-reel-meta .sr-badge {
+	font-size: 10.5px;
+	padding: 1px 6px;
+}
+
+.sr-reel-cta {
+	margin-top: 1px;
+	width: 100%;
+	height: 22px;
+	border-radius: 2px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	background: rgba(26, 159, 255, 0.16);
+	border: 1px solid rgba(26, 159, 255, 0.34);
+	color: #9ed8ff;
+	transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.sr-reel--choosing:hover .sr-reel-cta,
+.sr-reel--choosing:focus-visible .sr-reel-cta {
+	background: linear-gradient(90deg, #06bfff 0%, #2d73ff 100%);
+	border-color: rgba(102, 192, 244, 0.8);
+	color: #ffffff;
+}
+
+.sr-reel-hitarea {
+	position: absolute;
+	inset: 0;
+	z-index: 8;
+	appearance: none;
+	border: none;
+	background: transparent;
+	padding: 0;
+	margin: 0;
+	cursor: pointer;
+}
+
+.sr-reel-hitarea:focus-visible {
+	outline: none;
+}
+
+.sr-seg-btn--active {
+	background: rgba(26, 159, 255, 0.24);
+	color: #9ed8ff;
 }
 
 .sr-dd-menu--genres {
@@ -768,6 +1159,11 @@ export const STEAM_ROULETTE_CSS = `
 	pointer-events: none;
 }
 
+.sr-stage--triple::before,
+.sr-stage--triple::after {
+	display: none;
+}
+
 .sr-stage::before {
 	left: 0;
 	background: linear-gradient(90deg, #0b1017 0%, rgba(11, 16, 23, 0.85) 38%, rgba(11, 16, 23, 0) 100%);
@@ -1060,9 +1456,42 @@ export const STEAM_ROULETTE_CSS = `
 
 .sr-winner-actions {
 	display: flex;
-	align-items: center;
+	flex-direction: column;
+	align-items: flex-end;
 	gap: 6px;
 	flex-shrink: 0;
+}
+
+.sr-winner-actions-row {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+.sr-btn--row1 {
+	height: 33px;
+	padding: 0 13px;
+	font-size: 12.5px;
+	gap: 6px;
+}
+
+.sr-btn--row2 {
+	height: 30px;
+	padding: 0 10px;
+	font-size: 12px;
+	gap: 5px;
+}
+
+.sr-btn--row2.sr-btn--icon-only {
+	padding: 0;
+	width: 30px;
+	min-width: 30px;
+}
+
+.sr-btn--row2 svg {
+	width: 13px;
+	height: 13px;
 }
 
 /* Valve-signature CTA buttons with hover sheen & tactile press */
@@ -1352,6 +1781,130 @@ export const STEAM_ROULETTE_CSS = `
 }
 
 .sr-hotkey-reset svg {
+	width: 13px;
+	height: 13px;
+}
+
+/* Roll history view inside modal (matches fixed 430px stage+toolbar+footer footprint) */
+.sr-history-view {
+	display: flex;
+	flex-direction: column;
+	height: 430px;
+	padding: 12px 22px 16px;
+	gap: 10px;
+	overflow: hidden;
+	animation: sr-fade-in 140ms ease-out;
+}
+
+.sr-history-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+	flex-shrink: 0;
+}
+
+.sr-history-bar-left,
+.sr-history-bar-right {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.sr-history-title {
+	font-size: 14px;
+	font-weight: 600;
+	color: #ffffff;
+}
+
+.sr-history-empty {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	padding: 24px;
+}
+
+.sr-history-list {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	padding-right: 4px;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.sr-history-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 8px 10px;
+	background: #10151d;
+	border: 1px solid rgba(255, 255, 255, 0.07);
+	border-radius: 2px;
+	flex-shrink: 0;
+}
+
+.sr-history-thumb {
+	width: 34px;
+	height: 51px;
+	border-radius: 2px;
+	overflow: hidden;
+	flex-shrink: 0;
+	background: #18202c;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.sr-history-meta {
+	min-width: 0;
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.sr-history-name {
+	font-size: 13.5px;
+	font-weight: 600;
+	color: #ffffff;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sr-history-sub {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.sr-history-date {
+	font-size: 11.5px;
+	color: #8b929a;
+}
+
+.sr-history-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+.sr-btn--compact {
+	padding: 6px 10px;
+	font-size: 12px;
+	gap: 5px;
+}
+
+.sr-btn--compact svg {
 	width: 13px;
 	height: 13px;
 }

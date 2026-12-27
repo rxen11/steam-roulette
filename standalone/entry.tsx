@@ -47,7 +47,7 @@ function bootstrap(): void {
 
 		try {
 			initPlugin();
-			console.info('[Steam Roulette] v2.0.1 active.');
+			console.info('[Steam Roulette] v2.1.0 active.');
 		} catch (err) {
 			console.error('[Steam Roulette] Init failed:', err);
 		}
