@@ -74,10 +74,12 @@ cd ..\..\installer && cargo test && cargo build --release
 
 </details>
 
-## Privacy
+## Privacy & Safety
 
 - Runs 100% locally inside Steam (`appStore` / `collectionStore`).
 - No Steam Web API key, no reading tokens/cookies/passwords, no network requests, no open ports, and no telemetry.
+- **VAC:** runs only inside Steam's UI browser (`steamwebhelper.exe`) and never touches game processes.
+- **Builds:** unsigned open-source binaries compiled publicly by GitHub Actions with [SLSA provenance attestations](https://github.com/rxen11/steam-roulette/attestations).
 
 ---
 
@@ -112,10 +114,12 @@ cd ..\..\installer && cargo test && cargo build --release
 
 </details>
 
-### Приватность
+### Приватность и безопасность
 
 - Работает полностью локально внутри клиента Steam.
 - Без ключей Steam API, не читает токены/куки/пароли, без открытых портов, ничего никуда не отправляет.
+- **VAC:** работает только в браузере интерфейса Steam (`steamwebhelper.exe`) и вообще не трогает процессы игр.
+- **Сборка:** файлы без платной подписи, но собираются публично в GitHub Actions с [SLSA-аттестациями](https://github.com/rxen11/steam-roulette/attestations) — при желании можно собрать самому из исходников.
 
 ---
 
