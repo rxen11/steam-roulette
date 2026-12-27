@@ -142,8 +142,11 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 	const toolbarRef = useRef<HTMLDivElement | null>(null);
 	const stageRef = useRef<HTMLDivElement | null>(null);
 	const trackRef = useRef<HTMLDivElement | null>(null);
+	const logoWheelRef = useRef<HTMLSpanElement | null>(null);
+	const spinBtnWheelRef = useRef<HTMLSpanElement | null>(null);
 	const rafRef = useRef<number | null>(null);
 	const animRef = useRef<Animation | null>(null);
+	const wheelAnimsRef = useRef<Animation[]>([]);
 	const lastWinnerIdRef = useRef<number | null>(init.initialWinner?.appid ?? null);
 	const soundRef = useRef<RouletteSound | null>(null);
 	const soundEnabledRef = useRef<boolean>(settings.soundEnabled);
@@ -166,6 +169,18 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 			}
 			animRef.current = null;
 		}
+		if (wheelAnimsRef.current.length > 0) {
+			for (const wa of wheelAnimsRef.current) {
+				try {
+					wa.cancel();
+				} catch {
+					// Ignore
+				}
+			}
+			wheelAnimsRef.current = [];
+		}
+		if (logoWheelRef.current) logoWheelRef.current.style.transform = 'rotate(0deg)';
+		if (spinBtnWheelRef.current) spinBtnWheelRef.current.style.transform = 'rotate(0deg)';
 	}, [ownerWindow]);
 
 	useEffect(() => {
@@ -339,6 +354,18 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 					}
 					animRef.current = null;
 				}
+				if (wheelAnimsRef.current.length > 0) {
+					for (const wa of wheelAnimsRef.current) {
+						try {
+							wa.cancel();
+						} catch {
+							// Ignore
+						}
+					}
+					wheelAnimsRef.current = [];
+				}
+				if (logoWheelRef.current) logoWheelRef.current.style.transform = 'rotate(0deg)';
+				if (spinBtnWheelRef.current) spinBtnWheelRef.current.style.transform = 'rotate(0deg)';
 				lastWinnerIdRef.current = nextPlan.winner.appid;
 				lastSessionPlan = { appid: nextPlan.winner.appid, plan: nextPlan };
 				updateSetting('lastWinnerAppId', nextPlan.winner.appid);
@@ -350,6 +377,8 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 			};
 
 			// GPU-composited Web Animation (runs at native 60/120/144Hz on Chromium compositor thread)
+			// Sync both header & button roulette wheels to the exact same SPIN_DURATION_MS + SPIN_EASING_CSS curve.
+			const WHEEL_TOTAL_DEG = 360 * 6;
 			if (typeof trackEl.animate === 'function') {
 				trackEl.style.transform = toTransform;
 				const anim = trackEl.animate(
@@ -362,6 +391,23 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 				);
 				animRef.current = anim;
 				anim.onfinish = finalizeSpin;
+
+				const wheels: Animation[] = [];
+				for (const wheelEl of [logoWheelRef.current, spinBtnWheelRef.current]) {
+					if (wheelEl && typeof wheelEl.animate === 'function') {
+						wheels.push(
+							wheelEl.animate(
+								[{ transform: 'rotate(0deg)' }, { transform: `rotate(${WHEEL_TOTAL_DEG}deg)` }],
+								{
+									duration: SPIN_DURATION_MS,
+									easing: SPIN_EASING_CSS,
+									fill: 'forwards',
+								},
+							),
+						);
+					}
+				}
+				wheelAnimsRef.current = wheels;
 
 				// Passive audio-only tick watcher (ZERO DOM writes per frame)
 				const startTs = ownerWindow.performance.now();
@@ -391,6 +437,9 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 					if (trackRef.current) {
 						trackRef.current.style.transform = `translate3d(-${currentPx.toFixed(2)}px, 0, 0)`;
 					}
+					const wheelDeg = `rotate(${(WHEEL_TOTAL_DEG * eased).toFixed(2)}deg)`;
+					if (logoWheelRef.current) logoWheelRef.current.style.transform = wheelDeg;
+					if (spinBtnWheelRef.current) spinBtnWheelRef.current.style.transform = wheelDeg;
 					const cardIdx = cardIndexUnderPointer(currentPx, measuredCardW, measuredGap, stageWidth);
 					if (cardIdx !== lastTickCard) {
 						lastTickCard = cardIdx;
@@ -552,8 +601,10 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 				{/* Header */}
 				<div className="sr-header">
 					<div className="sr-title-group">
-						<div className={`sr-logo-badge ${phase === 'spinning' ? 'sr-logo-badge--spinning' : ''}`}>
-							<RouletteIcon />
+						<div className="sr-logo-badge">
+							<span className="sr-logo-wheel" ref={logoWheelRef}>
+								<RouletteIcon />
+							</span>
 						</div>
 						<div className="sr-title-text">
 							<h2 className="sr-title">{s.pluginTitle}</h2>
@@ -1064,11 +1115,13 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 							</span>
 							<button
 								type="button"
-								className={`sr-btn sr-btn--spin ${phase === 'spinning' ? 'sr-btn--spinning' : ''}`}
+								className="sr-btn sr-btn--spin"
 								disabled={phase === 'spinning' || snapshot.pool.length === 0}
 								onClick={startSpin}
 							>
-								<RouletteIcon />
+								<span className="sr-btn-wheel" ref={spinBtnWheelRef}>
+									<RouletteIcon />
+								</span>
 								<span>{phase === 'spinning' ? s.spinningButton : s.spinButton}</span>
 							</button>
 						</div>

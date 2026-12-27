@@ -38,6 +38,54 @@ function findHeaderClasses(): Record<'GameListHomeAndSearch' | 'CollectionsButto
 	return (mod as Record<'GameListHomeAndSearch' | 'CollectionsButton', string> | undefined) ?? null;
 }
 
+function findSidebarHeaderStructurally(doc: Document): HTMLElement | null {
+	// Hash-independent fallback resilient to future Steam CSS module hash changes:
+	// Steam's Collections button renders a 2x2 grid of 4 empty child <div> squares inside a 32x32 tile,
+	// sitting as the trailing child of the left-sidebar flex row (GameListHomeAndSearch: ~36px tall).
+	const win = doc.defaultView;
+	const divs = doc.querySelectorAll<HTMLDivElement>('div');
+	for (const el of divs) {
+		if (el.children.length !== 4) continue;
+		let allEmptySquares = true;
+		for (let i = 0; i < 4; i++) {
+			const ch = el.children[i] as HTMLElement;
+			if (ch.tagName !== 'DIV' || ch.childElementCount !== 0 || (ch.textContent?.length ?? 0) !== 0) {
+				allEmptySquares = false;
+				break;
+			}
+			const r = ch.getBoundingClientRect();
+			if (r.width < 3 || r.width > 12 || r.height < 3 || r.height > 12 || Math.abs(r.width - r.height) > 2) {
+				allEmptySquares = false;
+				break;
+			}
+		}
+		if (!allEmptySquares) continue;
+
+		// Walk up 2..5 levels to locate the horizontal flex header row (HomeBox + CollectionsButton)
+		let cur: HTMLElement | null = el.parentElement;
+		for (let depth = 0; depth < 5 && cur; depth++, cur = cur.parentElement) {
+			if (cur.children.length < 2) continue;
+			const rect = cur.getBoundingClientRect();
+			if (
+				rect.left >= 0 &&
+				rect.left < 120 &&
+				rect.top >= 20 &&
+				rect.top < 200 &&
+				rect.width >= 160 &&
+				rect.width <= 460 &&
+				rect.height >= 30 &&
+				rect.height <= 46
+			) {
+				const display = win?.getComputedStyle?.(cur)?.display ?? '';
+				if (display === 'flex' || display === 'inline-flex') {
+					return cur;
+				}
+			}
+		}
+	}
+	return null;
+}
+
 function findFilterBarClasses(): Record<'ViewFiltersBar' | 'Filters', string> | null {
 	const mod = findClassModule(
 		(m: Record<string, unknown>) =>
@@ -178,14 +226,19 @@ export function attachToLibraryWindow(doc: Document): () => void {
 		let compact = false;
 
 		const headerCls = findHeaderClasses();
-		if (headerCls) {
-			targetContainer = doc.querySelector<HTMLElement>(`.${headerCls.GameListHomeAndSearch}`);
+		if (headerCls && headerCls.GameListHomeAndSearch) {
+			targetContainer = (doc.getElementsByClassName(headerCls.GameListHomeAndSearch)[0] as HTMLElement | undefined) ?? null;
+		}
+
+		if (!targetContainer) {
+			targetContainer = findSidebarHeaderStructurally(doc);
 		}
 
 		if (!targetContainer) {
 			const filterCls = findFilterBarClasses();
-			if (filterCls) {
-				targetContainer = doc.querySelector<HTMLElement>(`.${filterCls.ViewFiltersBar} > .${filterCls.Filters}`);
+			if (filterCls && filterCls.ViewFiltersBar && filterCls.Filters) {
+				const bar = doc.getElementsByClassName(filterCls.ViewFiltersBar)[0] as HTMLElement | undefined;
+				targetContainer = (bar?.getElementsByClassName(filterCls.Filters)[0] as HTMLElement | undefined) ?? null;
 				compact = true;
 			}
 		}

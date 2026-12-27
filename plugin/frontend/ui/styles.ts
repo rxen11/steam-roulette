@@ -94,11 +94,6 @@ export const STEAM_ROULETTE_CSS = `
 	to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-@keyframes sr-wheel-spin {
-	from { transform: rotate(0deg); }
-	to { transform: rotate(360deg); }
-}
-
 @keyframes sr-winner-pulse {
 	0% { box-shadow: 0 0 0 1px #1a9fff, 0 0 14px rgba(26, 159, 255, 0.45); }
 	50% { box-shadow: 0 0 0 2px #66c0f4, 0 0 32px rgba(26, 159, 255, 0.72); }
@@ -178,13 +173,18 @@ export const STEAM_ROULETTE_CSS = `
 	flex-shrink: 0;
 }
 
+.sr-logo-wheel {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	will-change: transform;
+	transform-origin: center center;
+}
+
 .sr-logo-badge svg {
 	width: 20px;
 	height: 20px;
-}
-
-.sr-logo-badge--spinning svg {
-	animation: sr-wheel-spin 0.85s linear infinite;
+	display: block;
 }
 
 .sr-title-text {
@@ -899,10 +899,11 @@ export const STEAM_ROULETTE_CSS = `
 	flex-wrap: wrap;
 }
 
-/* Footer / Result panel */
+/* Footer / Result panel (height locked across idle, spinning, and landed phases) */
 .sr-footer {
 	padding: 16px 22px 20px;
-	min-height: 102px;
+	height: 138px;
+	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -910,6 +911,7 @@ export const STEAM_ROULETTE_CSS = `
 
 .sr-idle-box {
 	width: 100%;
+	height: 102px;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -923,6 +925,7 @@ export const STEAM_ROULETTE_CSS = `
 
 .sr-winner-card {
 	width: 100%;
+	height: 102px;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -932,6 +935,7 @@ export const STEAM_ROULETTE_CSS = `
 	border: 1px solid rgba(26, 159, 255, 0.32);
 	border-radius: 2px;
 	animation: sr-card-reveal 260ms cubic-bezier(0.22, 1, 0.36, 1);
+	overflow: hidden;
 }
 
 .sr-winner-left {
@@ -963,6 +967,8 @@ export const STEAM_ROULETTE_CSS = `
 .sr-winner-meta {
 	min-width: 0;
 	flex: 1;
+	max-height: 76px;
+	overflow: hidden;
 }
 
 .sr-winner-name-btn {
@@ -970,12 +976,13 @@ export const STEAM_ROULETTE_CSS = `
 	border: none;
 	background: transparent;
 	padding: 0;
-	margin: 0 0 6px;
+	margin: 0 0 5px;
 	max-width: 100%;
 	display: block;
 	text-align: left;
 	font-family: inherit;
-	font-size: 17px;
+	font-size: 16px;
+	line-height: 1.25;
 	font-weight: 600;
 	color: #ffffff;
 	white-space: nowrap;
@@ -994,8 +1001,10 @@ export const STEAM_ROULETTE_CSS = `
 .sr-winner-badges {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 5px;
 	flex-wrap: wrap;
+	max-height: 44px;
+	overflow: hidden;
 }
 
 .sr-badge {
@@ -1113,8 +1122,12 @@ export const STEAM_ROULETTE_CSS = `
 	transform: scale(1.1);
 }
 
-.sr-btn--spinning svg {
-	animation: sr-wheel-spin 0.85s linear infinite;
+.sr-btn-wheel {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	will-change: transform;
+	transform-origin: center center;
 }
 
 .sr-btn--play {
