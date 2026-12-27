@@ -2,21 +2,36 @@ import { findClassModule } from 'millennium';
 import { useEffect, useState } from 'react';
 import { formatHotkeyLabel, matchesHotkeyEvent } from '../core/hotkey.ts';
 import { getStrings, resolveLanguage } from '../core/i18n.ts';
-import { getSettings, subscribeSettings } from '../core/settings.ts';
-import { getSteamLanguage, mountReactIntoHost, type ReactRoot } from '../core/steam.ts';
+import { getSettings, subscribeSettings, updateSetting } from '../core/settings.ts';
+import {
+	getSteamLanguage,
+	mountReactIntoHost,
+	openExternalReleaseUrl,
+	type ReactRoot,
+} from '../core/steam.ts';
 import type { RouletteSettings } from '../core/types.ts';
+import {
+	CURRENT_VERSION,
+	checkForAvailableUpdate,
+	shouldShowUpdatePrompt,
+	type AvailableUpdate,
+} from '../core/updates.ts';
 import { RouletteIcon } from './icons.tsx';
 import { RouletteModal } from './RouletteModal.tsx';
 import { SettingsModal } from './SettingsModal.tsx';
+import { UpdateModal } from './UpdateModal.tsx';
 import { injectRouletteStyles, removeRouletteStyles } from './styles.ts';
 
 const BUTTON_HOST_ID = 'steam-roulette-library-btn';
 const MODAL_HOST_ID = 'steam-roulette-modal-root';
 const SETTINGS_MODAL_HOST_ID = 'steam-roulette-settings-modal-root';
+const UPDATE_MODAL_HOST_ID = 'steam-roulette-update-modal-root';
+const UPDATE_CHECK_DELAY_MS = 5000;
 
 let activeMainWindowOpener: (() => void) | null = null;
 let activeMainSettingsOpener: (() => void) | null = null;
 let hotkeyRecordingSuspended = false;
+let updateCheckStartedThisSession = false;
 
 export function setHotkeyRecordingSuspended(suspended: boolean): void {
 	hotkeyRecordingSuspended = suspended;
@@ -135,6 +150,45 @@ export function attachToLibraryWindow(doc: Document): () => void {
 	let btnMounted: { host: HTMLElement; root: ReactRoot } | null = null;
 	let modalMounted: { host: HTMLElement; root: ReactRoot } | null = null;
 	let settingsModalMounted: { host: HTMLElement; root: ReactRoot } | null = null;
+	let updateModalMounted: { host: HTMLElement; root: ReactRoot } | null = null;
+	let disposed = false;
+
+	const closeUpdateModal = () => {
+		if (!updateModalMounted) return;
+		try {
+			updateModalMounted.root.unmount();
+		} catch {
+			// Ignore unmount error
+		}
+		updateModalMounted.host.remove();
+		updateModalMounted = null;
+	};
+
+	const openUpdateModal = (update: AvailableUpdate) => {
+		if (disposed || updateModalMounted || modalMounted || settingsModalMounted) return;
+		const host = doc.createElement('div');
+		host.id = UPDATE_MODAL_HOST_ID;
+		doc.body.appendChild(host);
+		updateModalMounted = {
+			host,
+			root: mountReactIntoHost(
+				host,
+				<UpdateModal
+					ownerWindow={win}
+					update={update}
+					onUpdate={() => {
+						openExternalReleaseUrl(update.url, win);
+						closeUpdateModal();
+					}}
+					onLater={() => {
+						updateSetting('dismissedUpdateVersion', update.version);
+						closeUpdateModal();
+					}}
+					onDismissSession={closeUpdateModal}
+				/>,
+			),
+		};
+	};
 
 	const closeModal = () => {
 		if (!modalMounted) return;
@@ -159,6 +213,7 @@ export function attachToLibraryWindow(doc: Document): () => void {
 	};
 
 	const openModal = (forceOpen = false) => {
+		closeUpdateModal();
 		closeSettingsModal();
 		if (modalMounted) {
 			if (!forceOpen) closeModal();
@@ -179,6 +234,7 @@ export function attachToLibraryWindow(doc: Document): () => void {
 	};
 
 	const openSettingsModal = () => {
+		closeUpdateModal();
 		closeModal();
 		if (settingsModalMounted) return;
 		const host = doc.createElement('div');
@@ -297,13 +353,31 @@ export function attachToLibraryWindow(doc: Document): () => void {
 	observer.observe(doc.body, { childList: true, subtree: true });
 	scanAndMount();
 
+	// Once per Steam session, check anonymously whether a newer stable release exists
+	let updateTimer: ReturnType<typeof setTimeout> | null = null;
+	if (!updateCheckStartedThisSession) {
+		updateCheckStartedThisSession = true;
+		updateTimer = setTimeout(() => {
+			updateTimer = null;
+			if (disposed || !getSettings().checkUpdates) return;
+			void checkForAvailableUpdate(CURRENT_VERSION).then((update) => {
+				if (disposed || !update) return;
+				if (!shouldShowUpdatePrompt(update, getSettings())) return;
+				openUpdateModal(update);
+			});
+		}, UPDATE_CHECK_DELAY_MS);
+	}
+
 	return () => {
+		disposed = true;
+		if (updateTimer !== null) clearTimeout(updateTimer);
 		if (activeMainWindowOpener) activeMainWindowOpener = null;
 		if (activeMainSettingsOpener) activeMainSettingsOpener = null;
 		win.removeEventListener('keydown', onGlobalKeyDown, true);
 		unsubSettings();
 		observer.disconnect();
 		if (timer !== null) clearTimeout(timer);
+		closeUpdateModal();
 		closeModal();
 		closeSettingsModal();
 		unmountButton();

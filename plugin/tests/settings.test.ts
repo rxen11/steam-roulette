@@ -56,4 +56,20 @@ describe('settings sanitization', () => {
 		]);
 		assert.deepEqual(sanitizeSettings({ rollHistory: 'corrupted' }).rollHistory, []);
 	});
+
+	it('sanitizes checkUpdates and dismissedUpdateVersion safely', () => {
+		const res = sanitizeSettings({
+			checkUpdates: false,
+			dismissedUpdateVersion: 'v2.3.0',
+		});
+		assert.equal(res.checkUpdates, false);
+		assert.equal(res.dismissedUpdateVersion, '2.3.0');
+
+		const fallback = sanitizeSettings({
+			checkUpdates: 'yes',
+			dismissedUpdateVersion: 'invalid-tag',
+		});
+		assert.equal(fallback.checkUpdates, true);
+		assert.equal(fallback.dismissedUpdateVersion, '');
+	});
 });

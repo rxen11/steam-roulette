@@ -44,6 +44,8 @@ export interface RouletteSettings {
 	includeFamilySharing: boolean;
 	includeHidden: boolean;
 	hideFreeToPlay: boolean;
+	checkUpdates: boolean;
+	dismissedUpdateVersion: string;
 }
 
 export const DEFAULT_SETTINGS: RouletteSettings = {
@@ -65,6 +67,8 @@ export const DEFAULT_SETTINGS: RouletteSettings = {
 	includeFamilySharing: false,
 	includeHidden: false,
 	hideFreeToPlay: false,
+	checkUpdates: true,
+	dismissedUpdateVersion: '',
 };
 
 export interface SteamUserCollection {

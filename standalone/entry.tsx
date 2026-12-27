@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { setReactRootFactory } from '../plugin/frontend/core/steam.ts';
+import { CURRENT_VERSION } from '../plugin/frontend/core/updates.ts';
 import initPlugin from '../plugin/frontend/index.tsx';
 
 declare global {
@@ -47,7 +48,7 @@ function bootstrap(): void {
 
 		try {
 			initPlugin();
-			console.info('[Steam Roulette] v2.1.1 active.');
+			console.info(`[Steam Roulette] v${CURRENT_VERSION} active.`);
 		} catch (err) {
 			console.error('[Steam Roulette] Init failed:', err);
 		}

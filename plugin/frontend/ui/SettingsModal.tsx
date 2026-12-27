@@ -293,6 +293,17 @@ export function SettingsModal({ ownerWindow, onClose, onOpenRoulette }: Settings
 
 					<div className="sr-sm-row">
 						<div className="sr-sm-info">
+							<div className="sr-sm-label">{s.settingCheckUpdatesLabel}</div>
+							<div className="sr-sm-desc">{s.settingCheckUpdatesDesc}</div>
+						</div>
+						<ModalToggle
+							checked={settings.checkUpdates}
+							onChange={(val) => updateSetting('checkUpdates', val)}
+						/>
+					</div>
+
+					<div className="sr-sm-row">
+						<div className="sr-sm-info">
 							<div className="sr-sm-label">{s.settingLangLabel}</div>
 							<div className="sr-sm-desc">{s.settingLangDesc}</div>
 						</div>

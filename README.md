@@ -8,12 +8,12 @@ A standalone roulette inside Steam for the games you bought and never played.
 
 <p>
   <a href="https://github.com/rxen11/steam-roulette/releases/latest">
-    <img src="https://img.shields.io/badge/release-v2.1.1-e2a248?style=flat-square&labelColor=181a1f" alt="Release" />
+    <img src="docs/assets/badge-release.svg" alt="Release" height="20" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-MIT-76c68c?style=flat-square&labelColor=181a1f" alt="MIT" />
+    <img src="docs/assets/badge-license.svg" alt="MIT" height="20" />
   </a>
-  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4?style=flat-square&labelColor=181a1f" alt="Windows" />
+  <img src="docs/assets/badge-windows.svg" alt="Windows 10 / 11" height="20" />
 </p>
 
 <p>
@@ -35,6 +35,7 @@ A standalone roulette inside Steam for the games you bought and never played.
 - Filters out giveaway junk locally using Steam review scores (**Any**, **Positive+**, **Very Positive+**), Steam collections, an optional **Hide F2P** toggle, and a personal exclude button (`⊘`).
 - Shows how many games you still haven't touched, keeps a **roll history** (up to 50 entries with a *Played after roll* badge), remembers the last rolled game across restarts, with optional click sounds and **EN / RU** UI.
 - Lets you **Play / Install**, jump straight to the game in your **Library**, or open its **Store** page right from the result card.
+- Optional **update notice** inside Steam when a newer stable release is published on GitHub (with *Update* and *Later* buttons).
 
 ## Screenshots
 
@@ -77,8 +78,9 @@ cd ..\..\installer && cargo test && cargo build --release
 
 ## Privacy & Safety
 
-- Runs 100% locally inside Steam (`appStore` / `collectionStore`).
-- No Steam Web API key, no reading tokens/cookies/passwords, no network requests, no open ports, and no telemetry.
+- Runs locally inside Steam (`appStore` / `collectionStore`).
+- No Steam Web API key, no reading tokens/cookies/passwords, no open ports, and no telemetry.
+- Makes at most one anonymous read-only check per Steam launch to `api.github.com` to see if a newer release exists (sends no user data and can be disabled in Settings).
 - **VAC:** runs only inside Steam's UI browser (`steamwebhelper.exe`) and never touches game processes.
 - **Builds:** unsigned open-source binaries compiled publicly by GitHub Actions with [SLSA provenance attestations](https://github.com/rxen11/steam-roulette/attestations).
 
@@ -99,6 +101,7 @@ cd ..\..\installer && cargo test && cargo build --release
 - Отсекает мусор с раздач локально по отзывам Steam (**Любые**, **Положит.+**, **Очень положит.+**), по коллекциям Steam, тумблеру **Скрывать F2P** и кнопке исключения (`⊘`).
 - Показывает, сколько игр ещё не запускались, ведёт **историю выпадений** (до 50 записей с пометкой *«Запускал после выпадения»*), запоминает последнюю выпавшую игру, есть отключаемые щелчки и переключение **RU / EN**.
 - Из выпавшей карточки можно сразу нажать **Играть / Установить**, перейти в **Библиотеку** или открыть **Магазин**.
+- Уведомление о **новой версии** прямо в Steam (кнопки *«Обновить»* и *«Попозже»*, отключается в настройках).
 
 ### Установка и удаление (Windows)
 
@@ -118,8 +121,9 @@ cd ..\..\installer && cargo test && cargo build --release
 
 ### Приватность и безопасность
 
-- Работает полностью локально внутри клиента Steam.
-- Без ключей Steam API, не читает токены/куки/пароли, без открытых портов, ничего никуда не отправляет.
+- Работает локально внутри клиента Steam.
+- Без ключей Steam API, не читает токены/куки/пароли, без открытых портов и телеметрии.
+- Делает максимум один анонимный запрос к `api.github.com` при запуске Steam, чтобы проверить наличие новой версии (никакие данные пользователя не отправляются, отключается в настройках).
 - **VAC:** работает только в браузере интерфейса Steam (`steamwebhelper.exe`) и вообще не трогает процессы игр.
 - **Сборка:** файлы без платной подписи, но собираются публично в GitHub Actions с [SLSA-аттестациями](https://github.com/rxen11/steam-roulette/attestations) — при желании можно собрать самому из исходников.
 

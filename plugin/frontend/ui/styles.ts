@@ -157,6 +157,32 @@ export const STEAM_ROULETTE_CSS = `
 	overflow: hidden;
 }
 
+.sr-modal--update {
+	width: min(470px, 92vw);
+	overflow: hidden;
+}
+
+.sr-update-body {
+	padding: 18px 22px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+}
+
+.sr-update-desc {
+	margin: 0;
+	font-size: 13.5px;
+	line-height: 1.5;
+	color: #c5ced8;
+}
+
+.sr-update-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 10px;
+}
+
 /* Header */
 .sr-header {
 	display: flex;

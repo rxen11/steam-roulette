@@ -116,6 +116,13 @@ export interface Strings {
 	settingSoundDesc: string;
 	settingLangLabel: string;
 	settingLangDesc: string;
+	settingCheckUpdatesLabel: string;
+	settingCheckUpdatesDesc: string;
+	updateAvailableTitle: string;
+	updateAvailableVersions: (current: string, latest: string) => string;
+	updateAvailableDesc: string;
+	updateNowButton: string;
+	updateLaterButton: string;
 	langAuto: string;
 	langRu: string;
 	langEn: string;
@@ -327,6 +334,13 @@ const RU: Strings = {
 	settingSoundDesc: 'Мягкий звук при прохождении обложек через центр',
 	settingLangLabel: 'Язык интерфейса',
 	settingLangDesc: 'Автоматически по языку Steam или вручную (RU / EN)',
+	settingCheckUpdatesLabel: 'Проверять обновления',
+	settingCheckUpdatesDesc: 'Один анонимный запрос к GitHub Releases при запуске Steam (без отправки данных)',
+	updateAvailableTitle: 'Доступно обновление Steam Roulette',
+	updateAvailableVersions: (current, latest) => `Установлена v${current} → доступна v${latest}`,
+	updateAvailableDesc: 'Вышла новая версия рулетки. Нажми «Обновить», чтобы открыть страницу загрузки на GitHub.',
+	updateNowButton: 'Обновить',
+	updateLaterButton: 'Попозже',
 	langAuto: 'Авто (Steam)',
 	langRu: 'Русский',
 	langEn: 'English',
@@ -468,6 +482,13 @@ const EN: Strings = {
 	settingSoundDesc: 'Subtle mechanical tick as covers pass through the center',
 	settingLangLabel: 'Interface language',
 	settingLangDesc: 'Follow Steam client language or override manually (EN / RU)',
+	settingCheckUpdatesLabel: 'Check for updates',
+	settingCheckUpdatesDesc: 'Makes one anonymous check against GitHub Releases when Steam starts (sends no user data)',
+	updateAvailableTitle: 'Steam Roulette update available',
+	updateAvailableVersions: (current, latest) => `Installed v${current} → latest v${latest}`,
+	updateAvailableDesc: 'A new version is ready. Click Update to open the official GitHub release page.',
+	updateNowButton: 'Update',
+	updateLaterButton: 'Later',
 	langAuto: 'Auto (Steam)',
 	langRu: 'Русский',
 	langEn: 'English',

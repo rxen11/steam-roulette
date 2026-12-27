@@ -378,6 +378,11 @@ export function openLibraryPage(appid: number, ownerWindow?: Window): void {
 	executeSteamUrl(`steam://nav/games/details/${Number(appid)}`, ownerWindow);
 }
 
+export function openExternalReleaseUrl(url: string, ownerWindow?: Window): void {
+	if (!url.startsWith('https://github.com/rxen11/steam-roulette/releases/')) return;
+	executeSteamUrl(`steam://openurl_external/${url}`, ownerWindow);
+}
+
 export function launchOrInstallGame(
 	game: Pick<GameEntry, 'appid' | 'gameId' | 'installed'>,
 	ownerWindow?: Window,

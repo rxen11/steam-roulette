@@ -1,6 +1,7 @@
 import { parseRollHistory } from './history.ts';
 import { sanitizeHotkey } from './hotkey.ts';
 import { GENRE_IDS } from './library.ts';
+import { normalizeVersionString } from './updates.ts';
 import {
 	DEFAULT_SETTINGS,
 	type DrawCount,
@@ -121,5 +122,8 @@ export function sanitizeSettings(raw: Partial<Record<string, unknown>> | null | 
 		includeHidden: typeof raw.includeHidden === 'boolean' ? raw.includeHidden : DEFAULT_SETTINGS.includeHidden,
 		hideFreeToPlay:
 			typeof raw.hideFreeToPlay === 'boolean' ? raw.hideFreeToPlay : DEFAULT_SETTINGS.hideFreeToPlay,
+		checkUpdates:
+			typeof raw.checkUpdates === 'boolean' ? raw.checkUpdates : DEFAULT_SETTINGS.checkUpdates,
+		dismissedUpdateVersion: normalizeVersionString(raw.dismissedUpdateVersion),
 	};
 }
