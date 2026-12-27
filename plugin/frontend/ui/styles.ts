@@ -1,7 +1,7 @@
 const STYLE_ID = 'steam-roulette-styles';
 
-export const CARD_WIDTH = 136;
-export const CARD_HEIGHT = 204;
+export const CARD_WIDTH = 152;
+export const CARD_HEIGHT = 228;
 export const CARD_GAP = 12;
 
 export const STEAM_ROULETTE_CSS = `
@@ -737,11 +737,11 @@ export const STEAM_ROULETTE_CSS = `
 	color: #ffffff;
 }
 
-/* Smooth GPU-composited horizontal cover tape well */
+/* Smooth GPU-composited horizontal cover tape well (expands downward in idle/spinning to keep modal height locked) */
 .sr-stage {
 	position: relative;
 	margin: 2px 22px 0;
-	height: ${CARD_HEIGHT + 34}px;
+	height: ${CARD_HEIGHT + 28}px;
 	background: #0b1017;
 	border: 1px solid rgba(255, 255, 255, 0.08);
 	border-radius: 2px;
@@ -750,6 +750,11 @@ export const STEAM_ROULETTE_CSS = `
 	display: flex;
 	align-items: center;
 	contain: layout style paint;
+	transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sr-stage--expanded {
+	height: ${CARD_HEIGHT + 86}px;
 }
 
 .sr-stage::before,
@@ -899,19 +904,25 @@ export const STEAM_ROULETTE_CSS = `
 	flex-wrap: wrap;
 }
 
-/* Footer / Result panel (height locked across idle, spinning, and landed phases) */
+/* Footer / Result panel (stage + footer always sum to the exact same height across idle, spinning, and landed) */
 .sr-footer {
-	padding: 16px 22px 20px;
-	height: 138px;
+	padding: 12px 22px 16px;
+	height: 122px;
 	flex-shrink: 0;
 	display: flex;
-	align-items: center;
+	align-items: flex-end;
 	justify-content: center;
+	overflow: hidden;
+	transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sr-footer--compact {
+	height: 64px;
 }
 
 .sr-idle-box {
 	width: 100%;
-	height: 102px;
+	height: 36px;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -925,12 +936,12 @@ export const STEAM_ROULETTE_CSS = `
 
 .sr-winner-card {
 	width: 100%;
-	height: 102px;
+	height: 94px;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
-	padding: 12px 14px;
+	padding: 11px 14px;
 	background: linear-gradient(90deg, rgba(26, 159, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 68%);
 	border: 1px solid rgba(26, 159, 255, 0.32);
 	border-radius: 2px;
@@ -947,8 +958,8 @@ export const STEAM_ROULETTE_CSS = `
 }
 
 .sr-winner-thumb {
-	width: 50px;
-	height: 75px;
+	width: 46px;
+	height: 69px;
 	border-radius: 2px;
 	overflow: hidden;
 	flex-shrink: 0;
@@ -967,7 +978,7 @@ export const STEAM_ROULETTE_CSS = `
 .sr-winner-meta {
 	min-width: 0;
 	flex: 1;
-	max-height: 76px;
+	max-height: 70px;
 	overflow: hidden;
 }
 

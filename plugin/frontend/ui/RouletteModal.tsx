@@ -930,7 +930,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 				)}
 
 				{/* Cover Tape Stage */}
-				<div className="sr-stage" ref={stageRef}>
+				<div className={`sr-stage ${phase === 'landed' && winner ? '' : 'sr-stage--expanded'}`} ref={stageRef}>
 					{snapshot.pool.length === 0 ? (
 						<div className="sr-empty">
 							<p className="sr-empty-title">
@@ -1020,7 +1020,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 				</div>
 
 				{/* Footer / Result Card */}
-				<div className="sr-footer">
+				<div className={`sr-footer ${phase === 'landed' && winner ? '' : 'sr-footer--compact'}`}>
 					{phase === 'landed' && winner ? (
 						<div className="sr-winner-card">
 							<div className="sr-winner-left">
