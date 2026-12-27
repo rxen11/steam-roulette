@@ -8,12 +8,14 @@ A standalone roulette inside Steam for the games you bought and never played.
 
 <p>
   <a href="https://github.com/rxen11/steam-roulette/releases/latest">
-    <img src="docs/assets/badge-release.svg" alt="Release" height="20" />
+    <img src="docs/assets/badge-release.svg" alt="Release" height="24" />
   </a>
+  &nbsp;
   <a href="LICENSE">
-    <img src="docs/assets/badge-license.svg" alt="MIT" height="20" />
+    <img src="docs/assets/badge-license.svg" alt="MIT" height="24" />
   </a>
-  <img src="docs/assets/badge-windows.svg" alt="Windows 10 / 11" height="20" />
+  &nbsp;
+  <img src="docs/assets/badge-windows.svg" alt="Windows 10 / 11" height="24" />
 </p>
 
 <p>
