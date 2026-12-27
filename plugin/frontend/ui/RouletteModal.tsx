@@ -11,6 +11,7 @@ import {
 	SPIN_DURATION_MS,
 	SPIN_EASING_CSS,
 	buildPreviewTape,
+	buildRestoredPlan,
 	buildSpinPlan,
 	cardIndexUnderPointer,
 	computeDomTargetScrollPx,
@@ -22,6 +23,7 @@ import {
 	clearExcludedAppIds,
 	excludeAppId,
 	getSettings,
+	resetActiveFilters,
 	subscribeSettings,
 	updateSetting,
 } from '../core/settings.ts';
@@ -71,14 +73,67 @@ type OpenDropdown = 'filter' | 'genre' | 'reviews' | null;
 const FILTER_MODES: FilterMode[] = ['unplayed', 'under2h', 'all'];
 const REVIEW_TIERS: ReviewTier[] = ['any', 'positive', 'very_positive'];
 
+// Session cache preserves the exact tape layout when closing and reopening the modal
+let lastSessionPlan: { appid: number; plan: TapePlan } | null = null;
+
+function resolveInitialModalState() {
+	const initialSettings = getSettings();
+	const initialApps = readSteamLibraryGames();
+	const initialCollections = readSteamCollections();
+	const initialCol = initialSettings.collectionId
+		? initialCollections.find((c) => c.id === initialSettings.collectionId) ?? null
+		: null;
+	const initialSnap = computeLibrarySnapshot(initialApps, initialSettings, initialCol?.appIds ?? null);
+
+	const savedId = lastSessionPlan?.appid || initialSettings.lastWinnerAppId || 0;
+	const restoredWinner = savedId > 0 ? initialSnap.pool.find((g) => g.appid === savedId) ?? null : null;
+
+	if (restoredWinner) {
+		const restoredPlan: TapePlan =
+			lastSessionPlan && lastSessionPlan.appid === restoredWinner.appid
+				? {
+						...lastSessionPlan.plan,
+						winner: restoredWinner,
+						items: lastSessionPlan.plan.items.map((item, idx) =>
+							idx === lastSessionPlan!.plan.winnerIndex ? restoredWinner : item,
+						),
+					}
+				: buildRestoredPlan(initialSnap.pool, restoredWinner);
+		lastSessionPlan = { appid: restoredWinner.appid, plan: restoredPlan };
+		return {
+			initialSettings,
+			initialApps,
+			initialCollections,
+			initialPhase: 'landed' as SpinPhase,
+			initialPlan: restoredPlan,
+			initialWinner: restoredWinner,
+		};
+	}
+
+	return {
+		initialSettings,
+		initialApps,
+		initialCollections,
+		initialPhase: 'idle' as SpinPhase,
+		initialPlan: null as TapePlan | null,
+		initialWinner: null as GameEntry | null,
+	};
+}
+
 export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
-	const [settings, setSettings] = useState<RouletteSettings>(() => getSettings());
+	const initRef = useRef<ReturnType<typeof resolveInitialModalState> | null>(null);
+	if (initRef.current === null) {
+		initRef.current = resolveInitialModalState();
+	}
+	const init = initRef.current;
+
+	const [settings, setSettings] = useState<RouletteSettings>(init.initialSettings);
 	const [steamLang, setSteamLang] = useState<string>('english');
-	const [allApps, setAllApps] = useState<GameEntry[]>(() => readSteamLibraryGames());
-	const [collections, setCollections] = useState<SteamUserCollection[]>(() => readSteamCollections());
-	const [phase, setPhase] = useState<SpinPhase>('idle');
-	const [plan, setPlan] = useState<TapePlan | null>(null);
-	const [winner, setWinner] = useState<GameEntry | null>(null);
+	const [allApps, setAllApps] = useState<GameEntry[]>(init.initialApps);
+	const [collections, setCollections] = useState<SteamUserCollection[]>(init.initialCollections);
+	const [phase, setPhase] = useState<SpinPhase>(init.initialPhase);
+	const [plan, setPlan] = useState<TapePlan | null>(init.initialPlan);
+	const [winner, setWinner] = useState<GameEntry | null>(init.initialWinner);
 	const [showSources, setShowSources] = useState(false);
 	const [openMenu, setOpenMenu] = useState<OpenDropdown>(null);
 
@@ -87,7 +142,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 	const trackRef = useRef<HTMLDivElement | null>(null);
 	const rafRef = useRef<number | null>(null);
 	const animRef = useRef<Animation | null>(null);
-	const lastWinnerIdRef = useRef<number | null>(null);
+	const lastWinnerIdRef = useRef<number | null>(init.initialWinner?.appid ?? null);
 	const soundRef = useRef<RouletteSound | null>(null);
 	const soundEnabledRef = useRef<boolean>(settings.soundEnabled);
 
@@ -116,16 +171,43 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 		soundRef.current = sound;
 		const unsub = subscribeSettings(setSettings);
 		void getSteamLanguage().then(setSteamLang);
-		setAllApps(readSteamLibraryGames());
-		setCollections(readSteamCollections());
+
+		// If reopening with a restored winner, align the tape immediately on the winning card
+		const restoredPlan = initRef.current?.initialPlan;
+		let alignRaf: number | null = null;
+		if (restoredPlan) {
+			alignRaf = ownerWindow.requestAnimationFrame(() => {
+				const trackEl = trackRef.current;
+				const stageEl = stageRef.current;
+				if (!trackEl || !stageEl) return;
+				const stageWidth = stageEl.clientWidth || 796;
+				const winnerCardEl = trackEl.children[restoredPlan.winnerIndex] as HTMLElement | undefined;
+				const targetPx = winnerCardEl
+					? computeDomTargetScrollPx(
+							winnerCardEl.offsetLeft,
+							winnerCardEl.offsetWidth,
+							stageWidth,
+							restoredPlan.landingJitter,
+						)
+					: computeTargetScrollPx(
+							restoredPlan.winnerIndex,
+							CARD_WIDTH,
+							CARD_GAP,
+							stageWidth,
+							restoredPlan.landingJitter,
+						);
+				trackEl.style.transform = `translate3d(-${targetPx.toFixed(2)}px, 0, 0)`;
+			});
+		}
 
 		return () => {
+			if (alignRaf !== null) ownerWindow.cancelAnimationFrame(alignRaf);
 			stopAnimation();
 			sound.dispose();
 			soundRef.current = null;
 			unsub();
 		};
-	}, [stopAnimation]);
+	}, [ownerWindow, stopAnimation]);
 
 	// Close dropdown menu when clicking outside toolbar
 	useEffect(() => {
@@ -157,15 +239,24 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 	);
 	const previewTape = useMemo(() => buildPreviewTape(snapshot.pool, 12), [snapshot.pool]);
 
-	const resetToIdle = useCallback(() => {
-		stopAnimation();
-		setPhase('idle');
-		setPlan(null);
-		setWinner(null);
-		if (trackRef.current) {
-			trackRef.current.style.transform = 'translate3d(0px, 0, 0)';
-		}
-	}, [stopAnimation]);
+	const resetToIdle = useCallback(
+		(clearSavedWinner = false) => {
+			stopAnimation();
+			setPhase('idle');
+			setPlan(null);
+			setWinner(null);
+			if (clearSavedWinner) {
+				lastSessionPlan = null;
+				if (getSettings().lastWinnerAppId !== 0) {
+					updateSetting('lastWinnerAppId', 0);
+				}
+			}
+			if (trackRef.current) {
+				trackRef.current.style.transform = 'translate3d(0px, 0, 0)';
+			}
+		},
+		[stopAnimation],
+	);
 
 	const startSpin = useCallback(() => {
 		setOpenMenu(null);
@@ -247,6 +338,8 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 					animRef.current = null;
 				}
 				lastWinnerIdRef.current = nextPlan.winner.appid;
+				lastSessionPlan = { appid: nextPlan.winner.appid, plan: nextPlan };
+				updateSetting('lastWinnerAppId', nextPlan.winner.appid);
 				setWinner(nextPlan.winner);
 				setPhase('landed');
 				if (soundEnabledRef.current) {
@@ -340,28 +433,35 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 		setOpenMenu(null);
 		if (phase === 'spinning' || settings.filter === mode) return;
 		updateSetting('filter', mode);
-		resetToIdle();
+		resetToIdle(true);
 	};
 
 	const handleReviewTierChange = (tier: ReviewTier) => {
 		setOpenMenu(null);
 		if (phase === 'spinning' || settings.minReviewTier === tier) return;
 		updateSetting('minReviewTier', tier);
-		resetToIdle();
+		resetToIdle(true);
 	};
 
 	const handleGenreChange = (genre: GenreFilter) => {
 		setOpenMenu(null);
 		if (phase === 'spinning' || settings.genre === genre) return;
 		updateSetting('genre', genre);
-		resetToIdle();
+		resetToIdle(true);
 	};
 
 	const handleToggleInstalledOnly = () => {
 		setOpenMenu(null);
 		if (phase === 'spinning') return;
 		updateSetting('installedOnly', !settings.installedOnly);
-		resetToIdle();
+		resetToIdle(true);
+	};
+
+	const handleResetAllFilters = () => {
+		setOpenMenu(null);
+		if (phase === 'spinning') return;
+		resetActiveFilters();
+		resetToIdle(true);
 	};
 
 	const handleToggleLanguage = () => {
@@ -394,8 +494,24 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 	const handleExcludeWinner = () => {
 		if (!winner) return;
 		excludeAppId(winner.appid);
-		resetToIdle();
+		resetToIdle(true);
 	};
+
+	const activeFilterCount =
+		(settings.filter !== 'unplayed' ? 1 : 0) +
+		(settings.genre !== 'any' ? 1 : 0) +
+		(settings.minReviewTier !== 'any' ? 1 : 0) +
+		(settings.installedOnly ? 1 : 0) +
+		(activeCollection ? 1 : 0) +
+		(settings.hideFreeToPlay ? 1 : 0) +
+		(settings.includeFamilySharing ? 1 : 0) +
+		(settings.includeHidden ? 1 : 0);
+	const showResetFiltersBtn =
+		settings.genre !== 'any' ||
+		settings.minReviewTier !== 'any' ||
+		settings.installedOnly ||
+		Boolean(activeCollection) ||
+		activeFilterCount >= 2;
 
 	const visibleItems = plan ? plan.items : previewTape;
 	const filterCounts: Record<FilterMode, number> = {
@@ -405,6 +521,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 	};
 
 	const winnerReviewLabel = winner ? s.formatReviewLabel(winner.reviewScore, winner.reviewPercentage) : null;
+	const winnerDiskSize = winner && winner.installed ? s.formatDiskSize(winner.sizeOnDiskBytes) : null;
 	const winnerReviewClass =
 		!winner || winner.reviewScore <= 0
 			? ''
@@ -416,12 +533,12 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 
 	return (
 		<div
-			className="sr-backdrop"
+			className={`sr-backdrop ${phase === 'spinning' ? 'sr-backdrop--spinning' : ''}`}
 			role="dialog"
 			aria-modal="true"
 			aria-label={s.pluginTitle}
 			onMouseDown={(e) => {
-				if (e.target === e.currentTarget) onClose();
+				if (e.target === e.currentTarget && phase !== 'spinning') onClose();
 			}}
 		>
 			<div className="sr-modal">
@@ -638,6 +755,17 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 								{s.excludedSummary(settings.excludedAppIds.length)}
 							</button>
 						)}
+						{showResetFiltersBtn && (
+							<button
+								type="button"
+								className="sr-reset-pill"
+								disabled={phase === 'spinning'}
+								title={s.resetAllFiltersTooltip}
+								onClick={handleResetAllFilters}
+							>
+								{s.resetAllFilters}
+							</button>
+						)}
 					</div>
 				</div>
 
@@ -651,7 +779,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 								disabled={phase === 'spinning'}
 								onChange={(e) => {
 									updateSetting('hideFreeToPlay', e.target.checked);
-									resetToIdle();
+									resetToIdle(true);
 								}}
 							/>
 							<span>{s.settingHideF2pLabel}</span>
@@ -664,7 +792,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 								disabled={phase === 'spinning'}
 								onChange={(e) => {
 									updateSetting('includeFamilySharing', e.target.checked);
-									resetToIdle();
+									resetToIdle(true);
 								}}
 							/>
 							<span>{s.settingFamilyLabel}</span>
@@ -677,7 +805,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 								disabled={phase === 'spinning'}
 								onChange={(e) => {
 									updateSetting('includeHidden', e.target.checked);
-									resetToIdle();
+									resetToIdle(true);
 								}}
 							/>
 							<span>{s.settingHiddenLabel}</span>
@@ -692,7 +820,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 									disabled={phase === 'spinning'}
 									onChange={(e) => {
 										updateSetting('collectionId', e.target.value);
-										resetToIdle();
+										resetToIdle(true);
 									}}
 								>
 									<option value="">{s.collectionAll}</option>
@@ -714,7 +842,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 									disabled={phase === 'spinning'}
 									onClick={() => {
 										clearExcludedAppIds();
-										resetToIdle();
+										resetToIdle(true);
 									}}
 								>
 									{s.excludedReset}
@@ -735,6 +863,15 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 								{settings.filter === 'unplayed' ? s.emptyUnplayedDesc : s.emptyFilterDesc}
 							</p>
 							<div className="sr-empty-actions">
+								{activeFilterCount >= 2 && (
+									<button
+										type="button"
+										className="sr-btn sr-btn--spin"
+										onClick={handleResetAllFilters}
+									>
+										{s.resetAllFiltersTooltip}
+									</button>
+								)}
 								{settings.installedOnly && (
 									<button
 										type="button"
@@ -829,8 +966,15 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 									<div className="sr-winner-badges">
 										<span className="sr-badge">{s.formatPlaytime(winner.minutesPlayed)}</span>
 										<span className={`sr-badge ${winner.installed ? 'sr-badge--installed' : ''}`}>
-											{winner.installed ? s.installedBadge : s.notInstalledBadge}
+											{winner.installed
+												? winnerDiskSize
+													? `${s.installedBadge} · ${winnerDiskSize}`
+													: s.installedBadge
+												: s.notInstalledBadge}
 										</span>
+										{winner.releaseYear && (
+											<span className="sr-badge sr-badge--year">{winner.releaseYear}</span>
+										)}
 										{winnerReviewLabel && (
 											<span className={`sr-badge ${winnerReviewClass}`}>{winnerReviewLabel}</span>
 										)}

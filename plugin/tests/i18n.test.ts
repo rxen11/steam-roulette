@@ -60,5 +60,12 @@ describe('i18n localization', () => {
 		assert.equal(en.libraryButton, 'Library');
 		assert.equal(ru.installedOnlyToggle, 'Установленные');
 		assert.equal(en.installedOnlyToggle, 'Installed');
+
+		assert.equal(ru.formatDiskSize(0), null);
+		assert.equal(ru.formatDiskSize(512 * 1024), '< 1 МБ');
+		assert.equal(ru.formatDiskSize(850 * 1024 * 1024), '850 МБ');
+		assert.equal(ru.formatDiskSize(Math.round(14.2 * 1024 * 1024 * 1024)), '14.2 ГБ');
+		assert.equal(en.formatDiskSize(Math.round(14.2 * 1024 * 1024 * 1024)), '14.2 GB');
+		assert.equal(en.formatDiskSize(Math.round(125 * 1024 * 1024 * 1024)), '125 GB');
 	});
 });

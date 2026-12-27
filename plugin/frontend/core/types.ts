@@ -25,6 +25,7 @@ export interface RouletteSettings {
 	genre: GenreFilter;
 	installedOnly: boolean;
 	hotkeyEnabled: boolean;
+	lastWinnerAppId: number;
 	collectionId: string;
 	excludedAppIds: number[];
 	hideLibraryButton: boolean;
@@ -41,6 +42,7 @@ export const DEFAULT_SETTINGS: RouletteSettings = {
 	genre: 'any',
 	installedOnly: false,
 	hotkeyEnabled: true,
+	lastWinnerAppId: 0,
 	collectionId: '',
 	excludedAppIds: [],
 	hideLibraryButton: false,
@@ -76,6 +78,8 @@ export interface GameEntry {
 	hasControllerSupport: boolean;
 	reviewScore: number; // 0 = none, 1..4 = negative, 5 = mixed, 6 = mostly positive, 7 = positive, 8 = very positive, 9 = overwhelmingly positive
 	reviewPercentage: number; // 0..100
+	releaseYear: number | null;
+	sizeOnDiskBytes: number;
 	coverUrls: string[];
 }
 

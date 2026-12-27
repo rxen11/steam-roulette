@@ -530,6 +530,31 @@ export const STEAM_ROULETTE_CSS = `
 	color: #ffffff;
 }
 
+.sr-reset-pill {
+	appearance: none;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	background: rgba(255, 255, 255, 0.05);
+	color: #9aa4b0;
+	border-radius: 2px;
+	padding: 3px 9px;
+	font-family: inherit;
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.sr-reset-pill:hover:not(:disabled) {
+	background: rgba(255, 255, 255, 0.12);
+	border-color: rgba(255, 255, 255, 0.24);
+	color: #ffffff;
+}
+
+.sr-reset-pill:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
 /* Collapsible library source drawer */
 .sr-sources-drawer {
 	margin: 0 22px 10px;
@@ -891,6 +916,11 @@ export const STEAM_ROULETTE_CSS = `
 .sr-badge--installed {
 	background: rgba(117, 176, 34, 0.22);
 	color: #a4d007;
+}
+
+.sr-badge--year {
+	background: rgba(255, 255, 255, 0.06);
+	color: #9aa4b0;
 }
 
 .sr-badge--family {

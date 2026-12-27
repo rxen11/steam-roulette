@@ -34,6 +34,7 @@ export interface Strings {
 	neverPlayedLabel: string;
 	formatPlaytime: (minutes: number) => string;
 	formatReviewLabel: (score: number, percentage: number) => string | null;
+	formatDiskSize: (bytes: number) => string | null;
 	idleHint: string;
 	emptyUnplayedTitle: string;
 	emptyUnplayedDesc: string;
@@ -44,6 +45,8 @@ export interface Strings {
 	resetReviewFilter: string;
 	resetGenreFilter: string;
 	resetInstalledFilter: string;
+	resetAllFilters: string;
+	resetAllFiltersTooltip: string;
 	soundOnTooltip: string;
 	soundOffTooltip: string;
 	filtersToggleTooltip: string;
@@ -138,9 +141,27 @@ function formatReviewEn(score: number, percentage: number): string | null {
 	return percentage > 0 ? `${percentage}% · ${label}` : label;
 }
 
+function formatDiskSizeRu(bytes: number): string | null {
+	if (!Number.isFinite(bytes) || bytes <= 0) return null;
+	const mb = bytes / (1024 * 1024);
+	if (mb < 1) return '< 1 МБ';
+	if (mb < 1024) return `${Math.round(mb)} МБ`;
+	const gb = mb / 1024;
+	return `${gb >= 100 ? Math.round(gb) : gb.toFixed(1)} ГБ`;
+}
+
+function formatDiskSizeEn(bytes: number): string | null {
+	if (!Number.isFinite(bytes) || bytes <= 0) return null;
+	const mb = bytes / (1024 * 1024);
+	if (mb < 1) return '< 1 MB';
+	if (mb < 1024) return `${Math.round(mb)} MB`;
+	const gb = mb / 1024;
+	return `${gb >= 100 ? Math.round(gb) : gb.toFixed(1)} GB`;
+}
+
 const RU: Strings = {
 	pluginTitle: 'Steam Roulette',
-	buttonTooltip: 'Steam Roulette (Alt+R)',
+	buttonTooltip: 'Steam Roulette (Ctrl+Alt+R)',
 	statsSummary: (total, unplayed) => `Из ${total} игр ты не запустил ${unplayed}`,
 	filterUnplayed: 'Ни разу',
 	filterUnder2h: '< 2 часов',
@@ -193,6 +214,7 @@ const RU: Strings = {
 		return `${hrs} ч в игре`;
 	},
 	formatReviewLabel: formatReviewRu,
+	formatDiskSize: formatDiskSizeRu,
 	idleHint: 'Нажми «Крутить» или Пробел',
 	emptyUnplayedTitle: 'Нет подходящих несыгранных игр',
 	emptyUnplayedDesc: 'Попробуй переключиться на «< 2 часов», «Все игры» или ослабить активные фильтры.',
@@ -203,6 +225,8 @@ const RU: Strings = {
 	resetReviewFilter: 'Любые отзывы',
 	resetGenreFilter: 'Любой жанр',
 	resetInstalledFilter: 'Не только установленные',
+	resetAllFilters: 'Сбросить',
+	resetAllFiltersTooltip: 'Сбросить все активные фильтры',
 	soundOnTooltip: 'Щелчки включены (нажми, чтобы выключить)',
 	soundOffTooltip: 'Щелчки выключены (нажми, чтобы включить)',
 	filtersToggleTooltip: 'Источники и исключения',
@@ -216,8 +240,8 @@ const RU: Strings = {
 	settingsSubtitle: 'Рулетка по несыгранным играм вашей библиотеки Steam (работает локально, без API-ключей и отправки данных).',
 	settingShowButtonLabel: 'Кнопка в библиотеке Steam',
 	settingShowButtonDesc: 'Показывать иконку рулетки рядом с кнопкой «Коллекции» в шапке библиотеки',
-	settingHotkeyLabel: 'Горячая клавиша (Alt+R)',
-	settingHotkeyDesc: 'Открывать и закрывать Steam Roulette из любого раздела Steam по Alt+R',
+	settingHotkeyLabel: 'Горячая клавиша (Ctrl+Alt+R)',
+	settingHotkeyDesc: 'Открывать и закрывать Steam Roulette из любого раздела Steam по Ctrl+Alt+R',
 	settingInstalledOnlyLabel: 'Только установленные игры',
 	settingInstalledOnlyDesc: 'Крутить только уже скачанные игры, чтобы запустить без ожидания загрузки',
 	settingOpenNowLabel: 'Запуск рулетки',
@@ -247,7 +271,7 @@ const RU: Strings = {
 
 const EN: Strings = {
 	pluginTitle: 'Steam Roulette',
-	buttonTooltip: 'Steam Roulette (Alt+R)',
+	buttonTooltip: 'Steam Roulette (Ctrl+Alt+R)',
 	statsSummary: (total, unplayed) => `Out of ${total} games, you haven't launched ${unplayed}`,
 	filterUnplayed: 'Never played',
 	filterUnder2h: '< 2 hours',
@@ -300,6 +324,7 @@ const EN: Strings = {
 		return `${hrs} hrs played`;
 	},
 	formatReviewLabel: formatReviewEn,
+	formatDiskSize: formatDiskSizeEn,
 	idleHint: 'Press Spin or Space',
 	emptyUnplayedTitle: 'No matching unplayed games',
 	emptyUnplayedDesc: 'Try switching to "< 2 hours", "All games", or relaxing active filters.',
@@ -310,6 +335,8 @@ const EN: Strings = {
 	resetReviewFilter: 'Any reviews',
 	resetGenreFilter: 'Any genre',
 	resetInstalledFilter: 'Include not installed',
+	resetAllFilters: 'Reset',
+	resetAllFiltersTooltip: 'Reset all active filters',
 	soundOnTooltip: 'Click sounds on (click to mute)',
 	soundOffTooltip: 'Click sounds muted (click to enable)',
 	filtersToggleTooltip: 'Sources & exclusions',
@@ -323,8 +350,8 @@ const EN: Strings = {
 	settingsSubtitle: 'Unplayed game roulette for your Steam Library (100% local — no API keys, no servers, no telemetry).',
 	settingShowButtonLabel: 'Library sidebar button',
 	settingShowButtonDesc: 'Show the roulette icon next to Collections in the Steam Library sidebar',
-	settingHotkeyLabel: 'Global hotkey (Alt+R)',
-	settingHotkeyDesc: 'Open or close Steam Roulette from anywhere inside Steam using Alt+R',
+	settingHotkeyLabel: 'Global hotkey (Ctrl+Alt+R)',
+	settingHotkeyDesc: 'Open or close Steam Roulette from anywhere inside Steam using Ctrl+Alt+R',
 	settingInstalledOnlyLabel: 'Installed games only',
 	settingInstalledOnlyDesc: 'Roll only games already downloaded on this PC so you can jump in right away',
 	settingOpenNowLabel: 'Launch roulette',

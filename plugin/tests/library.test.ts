@@ -31,6 +31,8 @@ function makeGame(overrides: Partial<GameEntry> = {}): GameEntry {
 		hasControllerSupport: false,
 		reviewScore: 8,
 		reviewPercentage: 90,
+		releaseYear: 2021,
+		sizeOnDiskBytes: 0,
 		coverUrls: [],
 		...overrides,
 	};

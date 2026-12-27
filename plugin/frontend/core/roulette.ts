@@ -84,6 +84,44 @@ export function buildSpinPlan(
 }
 
 /**
+ * Builds a compact static tape centered on a previously rolled winner so reopening
+ * the modal restores the exact result state without re-running the spin animation.
+ */
+export function buildRestoredPlan(
+	pool: readonly GameEntry[],
+	winner: GameEntry,
+	rng: RngFn = Math.random,
+): TapePlan {
+	const total = 13;
+	const winnerIndex = 6;
+	const others = pool.filter((g) => g.appid !== winner.appid);
+	const items: GameEntry[] = new Array(total);
+
+	for (let i = 0; i < total; i++) {
+		if (i === winnerIndex) {
+			items[i] = winner;
+			continue;
+		}
+		if (others.length === 0) {
+			items[i] = winner;
+			continue;
+		}
+		let chosen = others[pickRandomIndex(others.length, rng)];
+		for (let attempt = 0; attempt < 8 && i > 0 && items[i - 1]?.appid === chosen.appid; attempt++) {
+			chosen = others[pickRandomIndex(others.length, rng)];
+		}
+		items[i] = chosen;
+	}
+
+	return {
+		items,
+		winner,
+		winnerIndex,
+		landingJitter: 0,
+	};
+}
+
+/**
  * Builds a clean idle preview strip without duplicate visible covers whenever pool size allows.
  */
 export function buildPreviewTape(

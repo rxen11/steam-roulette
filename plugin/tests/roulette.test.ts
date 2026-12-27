@@ -4,6 +4,7 @@ import {
 	TAPE_LENGTH,
 	WINNER_INDEX,
 	buildPreviewTape,
+	buildRestoredPlan,
 	buildSpinPlan,
 	cardIndexUnderPointer,
 	computeDomTargetScrollPx,
@@ -31,6 +32,8 @@ function makePool(count: number): GameEntry[] {
 		hasControllerSupport: false,
 		reviewScore: 8,
 		reviewPercentage: 90,
+		releaseYear: 2020,
+		sizeOnDiskBytes: idx % 2 === 0 ? 15_032_385_536 : 0,
 		coverUrls: [],
 	}));
 }
@@ -115,5 +118,19 @@ describe('roulette tape and physics', () => {
 				`pointer ${pointerInTrack} should stay well inside [${winnerOffsetLeft}, ${winnerOffsetLeft + themeCardWidth}]`,
 			);
 		}
+	});
+
+	it('builds a restored tape centered cleanly on the previously rolled winner', () => {
+		const pool = makePool(6);
+		const winner = pool[3];
+		const restored = buildRestoredPlan(pool, winner, seededRng(11));
+		assert.equal(restored.winner.appid, winner.appid);
+		assert.equal(restored.items[restored.winnerIndex].appid, winner.appid);
+		assert.equal(restored.landingJitter, 0);
+		assert.ok(restored.items.length >= 11);
+
+		// Also works for a single-game pool
+		const singleRestored = buildRestoredPlan([winner], winner, seededRng(11));
+		assert.equal(singleRestored.items[singleRestored.winnerIndex].appid, winner.appid);
 	});
 });

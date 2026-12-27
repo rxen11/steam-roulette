@@ -20,12 +20,16 @@ export interface SteamAppOverview {
 	review_percentage_with_bombs?: number;
 	store_tag?: number[];
 	xbox_controller_support?: number;
+	rt_original_release_date?: number;
+	rt_steam_release_date?: number;
+	size_on_disk?: string | number;
 	BIsOwned?: () => boolean;
 	BIsBorrowed?: () => boolean;
 	BIsModOrShortcut?: () => boolean;
 	BIsUnreleased?: () => boolean;
 	BHasStoreTag?: (tagId: number) => boolean;
 	GetStoreTags?: () => Set<number> | number[] | undefined;
+	GetCanonicalReleaseDate?: () => number;
 	GetLastTimePlayed?: () => number;
 	GetGameID?: () => string;
 }
@@ -225,6 +229,36 @@ function hasFreeToPlayTag(app: SteamAppOverview, storeTags: readonly number[]): 
 	return false;
 }
 
+function readReleaseYear(app: SteamAppOverview): number | null {
+	try {
+		const raw =
+			(typeof app.GetCanonicalReleaseDate === 'function' ? Number(app.GetCanonicalReleaseDate()) : 0) ||
+			Number(app.rt_original_release_date) ||
+			Number(app.rt_steam_release_date) ||
+			0;
+		if (raw >= 31536000 && raw < 4102444800) {
+			const year = new Date(raw * 1000).getUTCFullYear();
+			if (year >= 1975 && year <= 2099) return year;
+		}
+	} catch {
+		// Ignore
+	}
+	return null;
+}
+
+function readSizeOnDisk(app: SteamAppOverview): number {
+	try {
+		const val =
+			typeof app.size_on_disk === 'number'
+				? app.size_on_disk
+				: Number.parseFloat(String(app.size_on_disk ?? ''));
+		if (Number.isFinite(val) && val > 0) return Math.round(val);
+	} catch {
+		// Ignore
+	}
+	return 0;
+}
+
 function readReviewData(app: SteamAppOverview): { reviewScore: number; reviewPercentage: number } {
 	try {
 		const score =
@@ -276,6 +310,8 @@ export function readSteamLibraryGames(): GameEntry[] {
 		const { reviewScore, reviewPercentage } = readReviewData(app);
 		const storeTags = readStoreTags(app);
 		const hasControllerSupport = (Number(app.xbox_controller_support) || 0) > 0;
+		const releaseYear = readReleaseYear(app);
+		const sizeOnDiskBytes = readSizeOnDisk(app);
 
 		result.push({
 			appid: app.appid,
@@ -295,6 +331,8 @@ export function readSteamLibraryGames(): GameEntry[] {
 			hasControllerSupport,
 			reviewScore,
 			reviewPercentage,
+			releaseYear,
+			sizeOnDiskBytes,
 			coverUrls: buildCoverUrls(app),
 		});
 	}

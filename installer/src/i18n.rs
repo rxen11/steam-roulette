@@ -132,7 +132,7 @@ const RU: Texts = Texts {
     step_updating_plugin: "Обновляем Steam Roulette...",
     step_removing_plugin: "Удаляем Steam Roulette...",
     step_removing_millennium: "Удаляем файлы загрузчика...",
-    done_install_msg: "Установка завершена! Steam Roulette готов к работе.\r\nЗапустите Steam и нажмите иконку рулетки в библиотеке или Alt+R.",
+    done_install_msg: "Установка завершена! Steam Roulette готов к работе.\r\nЗапустите Steam и нажмите иконку рулетки в библиотеке или Ctrl+Alt+R.",
     done_uninstall_plugin_msg: "Steam Roulette удалён.\r\nОстальные настройки и дополнения Steam не затронуты.",
     done_uninstall_all_msg: "Steam Roulette и загрузчик полностью удалены.\r\nКлиент Steam возвращён в исходное состояние.",
     cancelled_msg: "Отменено. На диске ничего не изменено.",
@@ -189,7 +189,7 @@ const EN: Texts = Texts {
     step_updating_plugin: "Updating Steam Roulette...",
     step_removing_plugin: "Removing Steam Roulette...",
     step_removing_millennium: "Removing loader files...",
-    done_install_msg: "Setup complete! Steam Roulette is ready.\r\nLaunch Steam and click the roulette icon in your Library or press Alt+R.",
+    done_install_msg: "Setup complete! Steam Roulette is ready.\r\nLaunch Steam and click the roulette icon in your Library or press Ctrl+Alt+R.",
     done_uninstall_plugin_msg: "Steam Roulette has been removed.\r\nAll other Steam settings and add-ons were left untouched.",
     done_uninstall_all_msg: "Steam Roulette and the loader have been removed.\r\nYour Steam client is back to stock.",
     cancelled_msg: "Cancelled. No files were changed.",
@@ -244,10 +244,10 @@ pub fn format_explain_update(lang: Lang, installed_ver: &str) -> String {
 pub fn format_done_update_msg(lang: Lang) -> String {
     match lang {
         Lang::Ru => format!(
-            "Обновлено до v{PLUGIN_VERSION}! Steam Roulette готов к работе.\r\nЗапустите Steam и нажмите иконку рулетки в библиотеке или Alt+R."
+            "Обновлено до v{PLUGIN_VERSION}! Steam Roulette готов к работе.\r\nЗапустите Steam и нажмите иконку рулетки в библиотеке или Ctrl+Alt+R."
         ),
         Lang::En => format!(
-            "Updated to v{PLUGIN_VERSION}! Steam Roulette is ready.\r\nLaunch Steam and click the roulette icon in your Library or press Alt+R."
+            "Updated to v{PLUGIN_VERSION}! Steam Roulette is ready.\r\nLaunch Steam and click the roulette icon in your Library or press Ctrl+Alt+R."
         ),
     }
 }

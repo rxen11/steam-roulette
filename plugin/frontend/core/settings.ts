@@ -59,6 +59,10 @@ function sanitize(raw: Partial<Record<string, unknown>> | null | undefined): Rou
 			typeof raw.installedOnly === 'boolean' ? raw.installedOnly : DEFAULT_SETTINGS.installedOnly,
 		hotkeyEnabled:
 			typeof raw.hotkeyEnabled === 'boolean' ? raw.hotkeyEnabled : DEFAULT_SETTINGS.hotkeyEnabled,
+		lastWinnerAppId:
+			Number.isInteger(Number(raw.lastWinnerAppId)) && Number(raw.lastWinnerAppId) > 0
+				? Number(raw.lastWinnerAppId)
+				: DEFAULT_SETTINGS.lastWinnerAppId,
 		collectionId: typeof raw.collectionId === 'string' ? raw.collectionId : DEFAULT_SETTINGS.collectionId,
 		excludedAppIds: parseExcludedAppIds(raw.excludedAppIds),
 		hideLibraryButton:
@@ -151,6 +155,17 @@ export function excludeAppId(appid: number): void {
 export function clearExcludedAppIds(): void {
 	if (current.excludedAppIds.length === 0) return;
 	updateSetting('excludedAppIds', []);
+}
+
+export function resetActiveFilters(): void {
+	updateSetting('filter', DEFAULT_SETTINGS.filter);
+	updateSetting('genre', DEFAULT_SETTINGS.genre);
+	updateSetting('minReviewTier', DEFAULT_SETTINGS.minReviewTier);
+	updateSetting('installedOnly', DEFAULT_SETTINGS.installedOnly);
+	updateSetting('collectionId', DEFAULT_SETTINGS.collectionId);
+	updateSetting('hideFreeToPlay', DEFAULT_SETTINGS.hideFreeToPlay);
+	updateSetting('includeFamilySharing', DEFAULT_SETTINGS.includeFamilySharing);
+	updateSetting('includeHidden', DEFAULT_SETTINGS.includeHidden);
 }
 
 export function disposeSettings(): void {

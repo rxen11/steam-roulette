@@ -28,7 +28,7 @@ A roulette inside Steam for the games you bought and never played.
 
 ## What it does
 
-- Adds a roulette button to your Steam Library and opens anywhere in Steam with **`Alt+R`** (plus settings in the `Steam` menu and `Steam → Settings`, where you can hide the button or disable the shortcut).
+- Adds a roulette button to your Steam Library and opens anywhere in Steam with **`Ctrl+Alt+R`** (plus settings in the `Steam` menu and `Steam → Settings`, where you can hide the button or disable the shortcut).
 - Filters **games only** — skips DLC, software, tools, soundtracks, demos, hidden and unreleased items.
 - Modes: **Never played**, **< 2 hours**, **All**, plus a one-click **Installed** toggle and **Genre / Controller** filter.
 - Filters out giveaway junk locally using Steam review scores (**Any**, **Positive+**, **Very Positive+**), Steam collections, an optional **Hide F2P** toggle, and a personal exclude button (`⊘`).
@@ -87,7 +87,7 @@ cd ..\installer && cargo test && cargo build --release
 
 ### Что умеет
 
-- Добавляет кнопку рулетки в библиотеку Steam и открывается из любого раздела по **`Alt+R`** (настройки есть в меню `Steam` и в `Steam → Настройки` — там можно скрыть кнопку или отключить клавишу).
+- Добавляет кнопку рулетки в библиотеку Steam и открывается из любого раздела по **`Ctrl+Alt+R`** (настройки есть в меню `Steam` и в `Steam → Настройки` — там можно скрыть кнопку или отключить клавишу).
 - Берёт **только игры** — без DLC, программ, инструментов, саундтреков, демо, скрытых и невышедших.
 - Фильтры: **Ни разу**, **< 2 часов**, **Все игры**, плюс быстрый тумблер **Установленные** и выбор **Жанра / Геймпада**.
 - Отсекает мусор с раздач локально по отзывам Steam (**Любые**, **Положит.+**, **Очень положит.+**), по коллекциям Steam, тумблеру **Скрывать F2P** и кнопке исключения (`⊘`).

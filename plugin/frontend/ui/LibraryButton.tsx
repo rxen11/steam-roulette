@@ -215,10 +215,12 @@ export function attachToLibraryWindow(doc: Document): () => void {
 		scanAndMount();
 	});
 
-	// Global Steam desktop hotkey: Alt+R (uses physical key code so RU and EN layouts work identically)
+	// Global Steam desktop hotkey: Ctrl+Alt+R
+	// Uses Ctrl+Alt (no Windows WM_SYSCHAR ding, no RU/EN layout switch, no Chromium reload)
+	// and physical key code so RU and EN keyboard layouts work identically.
 	const onGlobalKeyDown = (ev: KeyboardEvent) => {
 		if (!getSettings().hotkeyEnabled) return;
-		if (ev.repeat || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+		if (ev.repeat || !ev.ctrlKey || !ev.altKey || ev.metaKey || ev.shiftKey) return;
 		if (ev.code !== 'KeyR') return;
 		const target = ev.target as HTMLElement | null;
 		const tag = target?.tagName;
