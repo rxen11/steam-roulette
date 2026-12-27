@@ -1159,7 +1159,7 @@ unsafe fn paint_window(state: &AppState) {
         DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
     );
 
-    // 6. Compact 2-row status readout
+    // 6. Compact 2-row status readout (Steam Roulette first, loader second)
     let row1_y = s(150);
     let row2_y = s(174);
     let col_val_x = pad + s(124);
@@ -1172,45 +1172,8 @@ unsafe fn paint_window(state: &AppState) {
         right: col_val_x - s(8),
         bottom: row1_y + s(20),
     };
-    let l1_w = to_wide(t.label_millennium);
+    let l1_w = to_wide(t.label_plugin);
     DrawTextW(hdc, l1_w.as_ptr(), -1, &mut r1_l, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-
-    SetTextColor(
-        hdc,
-        if state.has_millennium {
-            COL_SAGE
-        } else {
-            COL_BRASS_TEXT
-        },
-    );
-    let mut r1_v = RECT {
-        left: col_val_x,
-        top: row1_y,
-        right: content_r,
-        bottom: row1_y + s(20),
-    };
-    let v1_w = to_wide(if state.has_millennium {
-        t.val_millennium_present
-    } else {
-        t.val_millennium_missing
-    });
-    DrawTextW(
-        hdc,
-        v1_w.as_ptr(),
-        -1,
-        &mut r1_v,
-        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-    );
-
-    SetTextColor(hdc, COL_TEXT_MUTED);
-    let mut r2_l = RECT {
-        left: pad,
-        top: row2_y,
-        right: col_val_x - s(8),
-        bottom: row2_y + s(20),
-    };
-    let l2_w = to_wide(t.label_plugin);
-    DrawTextW(hdc, l2_w.as_ptr(), -1, &mut r2_l, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     SetTextColor(
         hdc,
@@ -1220,18 +1183,55 @@ unsafe fn paint_window(state: &AppState) {
             COL_TEXT_MAIN
         },
     );
+    let mut r1_v = RECT {
+        left: col_val_x,
+        top: row1_y,
+        right: content_r,
+        bottom: row1_y + s(20),
+    };
+    let v1_w = to_wide(if state.has_plugin {
+        t.val_plugin_present
+    } else {
+        t.val_plugin_missing
+    });
+    DrawTextW(hdc, v1_w.as_ptr(), -1, &mut r1_v, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    SetTextColor(hdc, COL_TEXT_MUTED);
+    let mut r2_l = RECT {
+        left: pad,
+        top: row2_y,
+        right: col_val_x - s(8),
+        bottom: row2_y + s(20),
+    };
+    let l2_w = to_wide(t.label_loader);
+    DrawTextW(hdc, l2_w.as_ptr(), -1, &mut r2_l, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    SetTextColor(
+        hdc,
+        if state.has_millennium {
+            COL_SAGE
+        } else {
+            COL_BRASS_TEXT
+        },
+    );
     let mut r2_v = RECT {
         left: col_val_x,
         top: row2_y,
         right: content_r,
         bottom: row2_y + s(20),
     };
-    let v2_w = to_wide(if state.has_plugin {
-        t.val_plugin_present
+    let v2_w = to_wide(if state.has_millennium {
+        t.val_loader_present
     } else {
-        t.val_plugin_missing
+        t.val_loader_missing
     });
-    DrawTextW(hdc, v2_w.as_ptr(), -1, &mut r2_v, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(
+        hdc,
+        v2_w.as_ptr(),
+        -1,
+        &mut r2_v,
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+    );
 
     draw_divider(hdc, pad, content_r, s(208));
 
