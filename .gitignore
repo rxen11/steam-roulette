@@ -3,6 +3,9 @@ node_modules/
 plugin/node_modules/
 plugin/.millennium/
 plugin/dist/
+standalone/node_modules/
+standalone/dist/
+standalone/loader/target/
 installer/target/
 
 # Temporary / diagnostic artifacts

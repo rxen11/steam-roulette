@@ -425,10 +425,16 @@ export function getAllExistingPopups(): PopupContext[] {
 	}
 }
 
+let fallbackRootFactory: ((container: Element) => ReactRoot) | null = null;
+
+export function setReactRootFactory(factory: (container: Element) => ReactRoot): void {
+	fallbackRootFactory = factory;
+}
+
 export function mountReactIntoHost(host: Element, node: React.ReactNode): ReactRoot {
-	const createRoot = getGlobals().SP_REACTDOM?.createRoot;
+	const createRoot = fallbackRootFactory ?? getGlobals().SP_REACTDOM?.createRoot;
 	if (!createRoot) {
-		throw new Error('SP_REACTDOM.createRoot is unavailable');
+		throw new Error('React createRoot is unavailable');
 	}
 	const root = createRoot(host);
 	root.render(node);

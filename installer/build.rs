@@ -6,7 +6,7 @@ fn main() {
     println!("cargo:rerun-if-changed=resources/app.manifest");
     println!("cargo:rerun-if-changed=resources/app.ico");
     println!("cargo:rerun-if-changed=resources/installer.rc");
-    println!("cargo:rerun-if-changed=../plugin/dist/steam-roulette.star");
+    println!("cargo:rerun-if-changed=../standalone/loader/target/release/userenv.dll");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;

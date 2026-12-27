@@ -1,9 +1,7 @@
-import { definePlugin, Millennium } from 'millennium';
+import { Millennium } from 'millennium';
 import { disposeSettings, initSettings } from './core/settings.ts';
 import { getAllExistingPopups, getExistingMainWindow, type PopupContext } from './core/steam.ts';
-import { RouletteIcon } from './ui/icons.tsx';
 import { attachToLibraryWindow } from './ui/LibraryButton.tsx';
-import { SettingsPanel } from './ui/SettingsPanel.tsx';
 import { attachToSteamRootMenu } from './ui/SteamMenuHook.tsx';
 import { attachToSteamSettingsWindow } from './ui/SteamSettingsTab.tsx';
 
@@ -67,7 +65,7 @@ function attachContext(context: PopupContext | undefined): void {
 	}
 }
 
-function detachAll(): void {
+export function detachAll(): void {
 	for (const stop of Array.from(teardowns.values())) {
 		try {
 			stop();
@@ -79,7 +77,7 @@ function detachAll(): void {
 	disposeSettings();
 }
 
-export default definePlugin(() => {
+export default function initSteamRoulette(): void {
 	void initSettings();
 
 	Millennium.AddWindowCreateHook?.((ctx: PopupContext) => attachContext(ctx));
@@ -87,11 +85,4 @@ export default definePlugin(() => {
 	for (const popup of getAllExistingPopups()) {
 		attachContext(popup);
 	}
-
-	return {
-		title: 'Steam Roulette',
-		icon: <RouletteIcon style={{ width: '16px', height: '16px' }} />,
-		content: <SettingsPanel />,
-		onDismount: detachAll,
-	};
-});
+}

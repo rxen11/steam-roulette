@@ -1,26 +1,14 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod config;
-mod http;
 mod i18n;
-mod millennium;
+mod standalone;
 mod steam;
 
-use config::{
-    clear_install_state, disable_plugin_in_config, enable_plugin_in_config,
-    has_other_millennium_addons, load_install_state, save_install_state, InstallState, PLUGIN_ID,
-    PLUGIN_VERSION,
-};
-use i18n::{
-    format_btn_update, format_done_update_msg, format_explain_update, format_hero_subtitle,
-    format_newer_version_warning, format_plugin_present, format_plugin_update_row, texts, Lang,
-};
-use millennium::{
-    compute_sha256_hex, constant_time_eq_hex, detect_installed_plugin_version, detect_millennium,
-    detect_steam_roulette, extract_and_verify_millennium, install_plugin_star,
-    is_newer_than_verified, is_plugin_update_available, parse_latest_release, parse_sha256_file,
-    uninstall_millennium_files, uninstall_plugin_star, LAST_VERIFIED_VERSION,
-    MILLENNIUM_RELEASES_LATEST_API,
+use i18n::{format_hero_subtitle, format_installed_badge, texts, Lang};
+use standalone::{
+    detect_foreign_userenv, detect_installed_version, install_standalone_loader,
+    uninstall_standalone_loader, STANDALONE_VERSION,
 };
 use std::path::PathBuf;
 use std::ptr;
@@ -68,56 +56,53 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_VISIBLE,
 };
 
-const EMBEDDED_PLUGIN_STAR: &[u8] = include_bytes!("../../plugin/dist/steam-roulette.star");
+const EMBEDDED_LOADER_DLL: &[u8] = include_bytes!("../../standalone/loader/target/release/userenv.dll");
 
-// Control IDs
 const ID_BTN_LANG: isize = 101;
 const ID_BTN_BROWSE: isize = 102;
 const ID_CHK_OPTION: isize = 103;
 const ID_BTN_PRIMARY: isize = 104;
 const ID_BTN_SECONDARY: isize = 105;
 
-// Custom worker -> UI messages
 const WM_APP_PROGRESS: u32 = WM_APP + 1;
 const WM_APP_DONE: u32 = WM_APP + 2;
 
 static ORIG_BTN_PROC: AtomicIsize = AtomicIsize::new(0);
 static HOVERED_CTRL: AtomicIsize = AtomicIsize::new(0);
 
-// "Midnight Brass & Charcoal" custom identity palette
 const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
 }
 
-const COL_CANVAS: COLORREF = rgb(18, 19, 22); // #121316 matte obsidian charcoal
-const COL_PANEL: COLORREF = rgb(24, 26, 31); // #181a1f footer & pill panel
-const COL_INPUT_BG: COLORREF = rgb(13, 14, 17); // #0d0e11 recessed monospace tray
-const COL_DIVIDER: COLORREF = rgb(41, 44, 52); // #292c34 subtle hairline steel
-const COL_BORDER_HOV: COLORREF = rgb(74, 79, 94); // #4a4f5e hover outline
+const COL_CANVAS: COLORREF = rgb(18, 19, 22);
+const COL_PANEL: COLORREF = rgb(24, 26, 31);
+const COL_INPUT_BG: COLORREF = rgb(13, 14, 17);
+const COL_DIVIDER: COLORREF = rgb(41, 44, 52);
+const COL_BORDER_HOV: COLORREF = rgb(74, 79, 94);
 
-const COL_BRASS: COLORREF = rgb(226, 162, 72); // #e2a248 brushed brass accent
-const COL_BRASS_HOV: COLORREF = rgb(240, 182, 94); // #f0b65e bright brass hover
-const COL_BRASS_DOWN: COLORREF = rgb(200, 138, 52); // #c88a34 pressed brass
+const COL_BRASS: COLORREF = rgb(226, 162, 72);
+const COL_BRASS_HOV: COLORREF = rgb(240, 182, 94);
+const COL_BRASS_DOWN: COLORREF = rgb(200, 138, 52);
 const COL_BRASS_TEXT: COLORREF = rgb(235, 182, 102);
 
-const COL_SAGE: COLORREF = rgb(118, 198, 140); // #76c68c calm installed sage
+const COL_SAGE: COLORREF = rgb(118, 198, 140);
 const COL_SAGE_BTN: COLORREF = rgb(88, 172, 114);
 const COL_SAGE_BTN_HOV: COLORREF = rgb(104, 190, 130);
 const COL_SAGE_BTN_DOWN: COLORREF = rgb(72, 148, 96);
 
-const COL_RUBY: COLORREF = rgb(196, 72, 72); // #c44848 uninstall ruby
+const COL_RUBY: COLORREF = rgb(196, 72, 72);
 const COL_RUBY_HOV: COLORREF = rgb(216, 90, 90);
 const COL_RUBY_DOWN: COLORREF = rgb(168, 59, 59);
 
-const COL_GHOST: COLORREF = rgb(30, 32, 39); // #1e2027 secondary steel button
+const COL_GHOST: COLORREF = rgb(30, 32, 39);
 const COL_GHOST_HOV: COLORREF = rgb(42, 45, 54);
 const COL_GHOST_DOWN: COLORREF = rgb(25, 27, 33);
 const COL_BTN_DISABLED: COLORREF = rgb(34, 37, 45);
 
-const COL_INK_DARK: COLORREF = rgb(18, 19, 22); // dark ink on brass/sage CTAs
-const COL_TEXT_BRIGHT: COLORREF = rgb(242, 239, 233); // #f2efe9 warm ivory
-const COL_TEXT_MAIN: COLORREF = rgb(204, 201, 194); // #ccc9c2 readable body ivory
-const COL_TEXT_MUTED: COLORREF = rgb(142, 140, 134); // #8e8c86 warm stone
+const COL_INK_DARK: COLORREF = rgb(18, 19, 22);
+const COL_TEXT_BRIGHT: COLORREF = rgb(242, 239, 233);
+const COL_TEXT_MAIN: COLORREF = rgb(204, 201, 194);
+const COL_TEXT_MUTED: COLORREF = rgb(142, 140, 134);
 const COL_TEXT_DIM: COLORREF = rgb(99, 101, 108);
 const COL_DANGER_TEXT: COLORREF = rgb(232, 114, 114);
 
@@ -128,7 +113,6 @@ enum UiPhase {
     ReadyUninstall,
     Working,
     FinishedInstall,
-    FinishedUpdate,
     FinishedUninstall,
 }
 
@@ -142,7 +126,6 @@ struct ProgressUpdate {
 struct DoneOutcome {
     success: bool,
     installed_now: bool,
-    was_update: bool,
     message: String,
 }
 
@@ -151,11 +134,8 @@ struct AppState {
     dpi: u32,
     lang: Lang,
     steam_path: Option<PathBuf>,
-    has_millennium: bool,
-    has_plugin: bool,
-    installed_plugin_version: Option<String>,
-    update_available: bool,
-    we_installed_millennium: bool,
+    installed_version: Option<String>,
+    has_foreign_userenv: bool,
     phase: UiPhase,
     progress_pct: u32,
     status_line: String,
@@ -185,44 +165,22 @@ impl AppState {
     }
 
     fn refresh_detection(&mut self) {
-        let saved = load_install_state();
         if let Some(ref sp) = self.steam_path {
-            self.has_millennium = detect_millennium(sp);
-            self.has_plugin = detect_steam_roulette(sp);
-            self.installed_plugin_version = if self.has_plugin {
-                detect_installed_plugin_version(sp, saved.as_ref())
-            } else {
-                None
-            };
-            self.update_available = self.has_plugin
-                && is_plugin_update_available(
-                    self.installed_plugin_version.as_deref(),
-                    PLUGIN_VERSION,
-                );
-            self.we_installed_millennium = saved
-                .as_ref()
-                .map(|s| s.installed_millennium && PathBuf::from(&s.steam_path) == *sp)
-                .unwrap_or(false)
-                && self.has_millennium;
+            self.installed_version = detect_installed_version(sp);
+            self.has_foreign_userenv = detect_foreign_userenv(sp);
         } else {
-            self.has_millennium = false;
-            self.has_plugin = false;
-            self.installed_plugin_version = None;
-            self.update_available = false;
-            self.we_installed_millennium = false;
+            self.installed_version = None;
+            self.has_foreign_userenv = false;
         }
 
         if self.phase != UiPhase::Working
             && self.phase != UiPhase::FinishedInstall
-            && self.phase != UiPhase::FinishedUpdate
             && self.phase != UiPhase::FinishedUninstall
         {
-            self.phase = if self.has_plugin && self.update_available {
-                UiPhase::ReadyUpdate
-            } else if self.has_plugin {
-                UiPhase::ReadyUninstall
-            } else {
-                UiPhase::ReadyInstall
+            self.phase = match self.installed_version.as_deref() {
+                Some(v) if v == STANDALONE_VERSION => UiPhase::ReadyUninstall,
+                Some(_) => UiPhase::ReadyUpdate,
+                None => UiPhase::ReadyInstall,
             };
             self.checkbox_checked = false;
             self.progress_pct = 0;
@@ -240,11 +198,8 @@ impl AppState {
                 Lang::Ru => "RU / en",
                 Lang::En => "ru / EN",
             };
-            let lw = to_wide(lang_label);
-            SetWindowTextW(self.btn_lang, lw.as_ptr());
-
-            let bw = to_wide(t.browse_btn);
-            SetWindowTextW(self.btn_browse, bw.as_ptr());
+            SetWindowTextW(self.btn_lang, to_wide(lang_label).as_ptr());
+            SetWindowTextW(self.btn_browse, to_wide(t.browse_btn).as_ptr());
 
             let is_working = self.phase == UiPhase::Working;
             EnableWindow(self.btn_lang, if is_working { 0 } else { 1 });
@@ -252,14 +207,7 @@ impl AppState {
 
             match self.phase {
                 UiPhase::ReadyInstall => {
-                    let cw = to_wide(t.consent_label);
-                    SetWindowTextW(self.chk_option, cw.as_ptr());
-                    ShowWindow(self.chk_option, SW_SHOW);
-                    EnableWindow(self.chk_option, 1);
-                }
-                UiPhase::ReadyUninstall if self.we_installed_millennium => {
-                    let cw = to_wide(t.uninstall_millennium_checkbox);
-                    SetWindowTextW(self.chk_option, cw.as_ptr());
+                    SetWindowTextW(self.chk_option, to_wide(t.consent_label).as_ptr());
                     ShowWindow(self.chk_option, SW_SHOW);
                     EnableWindow(self.chk_option, 1);
                 }
@@ -276,53 +224,47 @@ impl AppState {
 
             match self.phase {
                 UiPhase::ReadyInstall => {
-                    let pw = to_wide(t.btn_install);
-                    SetWindowTextW(self.btn_primary, pw.as_ptr());
+                    SetWindowTextW(self.btn_primary, to_wide(t.btn_install).as_ptr());
                     EnableWindow(
                         self.btn_primary,
-                        if valid_steam && self.checkbox_checked { 1 } else { 0 },
+                        if valid_steam && self.checkbox_checked && !self.has_foreign_userenv {
+                            1
+                        } else {
+                            0
+                        },
                     );
                     ShowWindow(self.btn_secondary, SW_HIDE);
                 }
                 UiPhase::ReadyUpdate => {
-                    let upd = format_btn_update(self.lang);
-                    let pw = to_wide(&upd);
-                    SetWindowTextW(self.btn_primary, pw.as_ptr());
+                    SetWindowTextW(self.btn_primary, to_wide(t.btn_update).as_ptr());
                     EnableWindow(self.btn_primary, if valid_steam { 1 } else { 0 });
 
-                    let sw = to_wide(t.btn_uninstall);
-                    SetWindowTextW(self.btn_secondary, sw.as_ptr());
+                    SetWindowTextW(self.btn_secondary, to_wide(t.btn_uninstall).as_ptr());
                     ShowWindow(self.btn_secondary, SW_SHOW);
                     EnableWindow(self.btn_secondary, if valid_steam { 1 } else { 0 });
                 }
                 UiPhase::ReadyUninstall => {
-                    let pw = to_wide(t.btn_uninstall);
-                    SetWindowTextW(self.btn_primary, pw.as_ptr());
+                    SetWindowTextW(self.btn_primary, to_wide(t.btn_uninstall).as_ptr());
                     EnableWindow(self.btn_primary, if valid_steam { 1 } else { 0 });
 
-                    let sw = to_wide(t.btn_reinstall_plugin);
-                    SetWindowTextW(self.btn_secondary, sw.as_ptr());
+                    SetWindowTextW(self.btn_secondary, to_wide(t.btn_reinstall).as_ptr());
                     ShowWindow(self.btn_secondary, SW_SHOW);
                     EnableWindow(self.btn_secondary, if valid_steam { 1 } else { 0 });
                 }
                 UiPhase::Working => {
-                    let pw = to_wide(t.btn_working);
-                    SetWindowTextW(self.btn_primary, pw.as_ptr());
+                    SetWindowTextW(self.btn_primary, to_wide(t.btn_working).as_ptr());
                     EnableWindow(self.btn_primary, 0);
                     ShowWindow(self.btn_secondary, SW_HIDE);
                 }
-                UiPhase::FinishedInstall | UiPhase::FinishedUpdate => {
-                    let pw = to_wide(t.btn_launch_steam);
-                    SetWindowTextW(self.btn_primary, pw.as_ptr());
+                UiPhase::FinishedInstall => {
+                    SetWindowTextW(self.btn_primary, to_wide(t.btn_launch_steam).as_ptr());
                     EnableWindow(self.btn_primary, 1);
-                    let sw = to_wide(t.btn_close);
-                    SetWindowTextW(self.btn_secondary, sw.as_ptr());
+                    SetWindowTextW(self.btn_secondary, to_wide(t.btn_close).as_ptr());
                     ShowWindow(self.btn_secondary, SW_SHOW);
                     EnableWindow(self.btn_secondary, 1);
                 }
                 UiPhase::FinishedUninstall => {
-                    let pw = to_wide(t.btn_close);
-                    SetWindowTextW(self.btn_primary, pw.as_ptr());
+                    SetWindowTextW(self.btn_primary, to_wide(t.btn_close).as_ptr());
                     EnableWindow(self.btn_primary, 1);
                     ShowWindow(self.btn_secondary, SW_HIDE);
                 }
@@ -392,14 +334,12 @@ fn send_done(
     slot: &Arc<Mutex<Option<DoneOutcome>>>,
     success: bool,
     installed_now: bool,
-    was_update: bool,
     msg: String,
 ) {
     if let Ok(mut guard) = slot.lock() {
         *guard = Some(DoneOutcome {
             success,
             installed_now,
-            was_update,
             message: msg,
         });
     }
@@ -445,7 +385,7 @@ fn ensure_steam_closed_confirmed(
     }
 }
 
-fn start_install_worker(state: &mut AppState, plugin_only_override: bool, is_update: bool) {
+fn start_install_worker(state: &mut AppState) {
     let Some(steam_path) = state.steam_path.clone() else {
         let t = texts(state.lang);
         msgbox_error(state.hwnd, t.err_title, t.err_no_steam);
@@ -480,142 +420,34 @@ fn start_install_worker(state: &mut AppState, plugin_only_override: bool, is_upd
     let hwnd_raw = state.hwnd as isize;
     let prog_slot = Arc::clone(&state.pending_progress);
     let done_slot = Arc::clone(&state.pending_done);
-    let already_has_millennium = detect_millennium(&steam_path);
-    let need_millennium = !already_has_millennium && !plugin_only_override;
-    let prev_state = load_install_state();
 
     state.phase = UiPhase::Working;
-    state.progress_pct = 5;
-    state.status_line = if need_millennium {
-        t.step_checking_release.to_string()
-    } else if is_update {
-        t.step_updating_plugin.to_string()
-    } else {
-        t.step_installing_plugin.to_string()
-    };
+    state.progress_pct = 20;
+    state.status_line = t.step_installing.to_string();
     state.sync_controls();
 
     thread::spawn(move || {
         let hwnd = hwnd_raw as HWND;
         let t = texts(lang);
 
-        let result: Result<Option<String>, Option<String>> = (|| {
-            let mut installed_millennium_ver: Option<String> = None;
-
-            if need_millennium {
-                send_progress(hwnd, &prog_slot, 8, t.step_checking_release);
-                let json = http::https_get_text(MILLENNIUM_RELEASES_LATEST_API).map_err(Some)?;
-                let rel = parse_latest_release(&json).map_err(Some)?;
-
-                if is_newer_than_verified(&rel.tag_name) {
-                    let warn_body =
-                        format_newer_version_warning(lang, &rel.tag_name, LAST_VERIFIED_VERSION);
-                    if !msgbox_yes_no(
-                        hwnd,
-                        t.confirm_newer_millennium_title,
-                        &warn_body,
-                        MB_ICONWARNING,
-                    ) {
-                        return Err(None);
-                    }
-                }
-
-                send_progress(hwnd, &prog_slot, 15, t.step_downloading);
-                let sha_text = http::https_get_text(&rel.sha256_url).map_err(Some)?;
-                let expected_file_sha =
-                    parse_sha256_file(&sha_text, &rel.zip_filename).map_err(Some)?;
-
-                if let Some(ref api_sha) = rel.zip_api_sha256 {
-                    if !constant_time_eq_hex(api_sha, &expected_file_sha) {
-                        return Err(Some(
-                            "Checksum mismatch between GitHub API digest and official .sha256 file. Aborted."
-                                .to_string(),
-                        ));
-                    }
-                }
-
-                let prog_dl = Arc::clone(&prog_slot);
-                let step_dl = t.step_downloading;
-                let zip_bytes = http::https_get_bytes(&rel.zip_url, |done, total| {
-                    let pct = match total {
-                        Some(tot) if tot > 0 => 15 + ((done * 45) / tot) as u32,
-                        _ => 35,
-                    };
-                    send_progress(hwnd, &prog_dl, pct, step_dl);
-                })
-                .map_err(Some)?;
-
-                send_progress(hwnd, &prog_slot, 64, t.step_verifying_hash);
-                let actual_sha = compute_sha256_hex(&zip_bytes);
-                if !constant_time_eq_hex(&actual_sha, &expected_file_sha) {
-                    return Err(Some(format!(
-                        "SHA-256 verification failed!\nExpected: {expected_file_sha}\nActual: {actual_sha}"
-                    )));
-                }
-
-                send_progress(hwnd, &prog_slot, 70, t.step_verifying_archive);
-                millennium::validate_zip_manifest(&zip_bytes).map_err(Some)?;
-
-                if is_steam_running() {
-                    send_progress(hwnd, &prog_slot, 74, t.step_closing_steam);
-                    ensure_steam_closed_confirmed(hwnd, &steam_path, lang)?;
-                }
-
-                send_progress(hwnd, &prog_slot, 78, t.step_verifying_signature);
-                send_progress(hwnd, &prog_slot, 82, t.step_installing_millennium);
-                extract_and_verify_millennium(&zip_bytes, &steam_path, true).map_err(Some)?;
-                installed_millennium_ver = Some(rel.tag_name);
-            } else if is_steam_running() {
-                send_progress(hwnd, &prog_slot, 45, t.step_closing_steam);
+        let result: Result<String, Option<String>> = (|| {
+            if is_steam_running() {
+                send_progress(hwnd, &prog_slot, 35, t.step_closing_steam);
                 ensure_steam_closed_confirmed(hwnd, &steam_path, lang)?;
             }
 
-            send_progress(
-                hwnd,
-                &prog_slot,
-                90,
-                if is_update {
-                    t.step_updating_plugin
-                } else {
-                    t.step_installing_plugin
-                },
-            );
-            install_plugin_star(&steam_path, EMBEDDED_PLUGIN_STAR).map_err(Some)?;
-            let cfg_path = steam_path.join("millennium").join("config").join("config.json");
-            enable_plugin_in_config(&cfg_path, PLUGIN_ID).map_err(Some)?;
-
-            let installed_millennium_flag = installed_millennium_ver.is_some()
-                || prev_state
-                    .as_ref()
-                    .map(|s| s.installed_millennium && PathBuf::from(&s.steam_path) == steam_path)
-                    .unwrap_or(false);
-            let saved_ver = installed_millennium_ver
-                .or_else(|| prev_state.and_then(|s| s.millennium_version));
-
-            let new_state = InstallState {
-                installed_millennium: installed_millennium_flag,
-                millennium_version: saved_ver,
-                steam_path: steam_path.to_string_lossy().to_string(),
-                plugin_version: PLUGIN_VERSION.to_string(),
-            };
-            let _ = save_install_state(&new_state);
-
-            let done_msg = if is_update {
-                format_done_update_msg(lang)
-            } else {
-                t.done_install_msg.to_string()
-            };
-            send_progress(hwnd, &prog_slot, 100, &done_msg);
-            Ok(Some(done_msg))
+            send_progress(hwnd, &prog_slot, 75, t.step_installing);
+            install_standalone_loader(&steam_path, EMBEDDED_LOADER_DLL).map_err(Some)?;
+            send_progress(hwnd, &prog_slot, 100, t.done_install_msg);
+            Ok(t.done_install_msg.to_string())
         })();
 
         match result {
-            Ok(Some(msg)) => send_done(hwnd, &done_slot, true, true, is_update, msg),
-            Ok(None) => send_done(hwnd, &done_slot, false, false, false, t.cancelled_msg.to_string()),
-            Err(None) => send_done(hwnd, &done_slot, false, false, false, t.cancelled_msg.to_string()),
+            Ok(msg) => send_done(hwnd, &done_slot, true, true, msg),
+            Err(None) => send_done(hwnd, &done_slot, false, false, t.cancelled_msg.to_string()),
             Err(Some(err)) => {
                 msgbox_error(hwnd, t.err_title, &err);
-                send_done(hwnd, &done_slot, false, false, false, err);
+                send_done(hwnd, &done_slot, false, false, err);
             }
         }
     });
@@ -648,25 +480,13 @@ fn start_uninstall_worker(state: &mut AppState) {
         return;
     }
 
-    let mut remove_millennium = state.we_installed_millennium && state.checkbox_checked;
-    if remove_millennium && has_other_millennium_addons(&steam_path) {
-        if !msgbox_yes_no(
-            state.hwnd,
-            t.confirm_other_addons_title,
-            t.confirm_other_addons_body,
-            MB_ICONWARNING,
-        ) {
-            remove_millennium = false;
-        }
-    }
-
     let hwnd_raw = state.hwnd as isize;
     let prog_slot = Arc::clone(&state.pending_progress);
     let done_slot = Arc::clone(&state.pending_done);
 
     state.phase = UiPhase::Working;
-    state.progress_pct = 15;
-    state.status_line = t.step_removing_plugin.to_string();
+    state.progress_pct = 20;
+    state.status_line = t.step_removing.to_string();
     state.sync_controls();
 
     thread::spawn(move || {
@@ -675,34 +495,22 @@ fn start_uninstall_worker(state: &mut AppState) {
 
         let result: Result<String, Option<String>> = (|| {
             if is_steam_running() {
-                send_progress(hwnd, &prog_slot, 25, t.step_closing_steam);
+                send_progress(hwnd, &prog_slot, 35, t.step_closing_steam);
                 ensure_steam_closed_confirmed(hwnd, &steam_path, lang)?;
             }
 
-            send_progress(hwnd, &prog_slot, 55, t.step_removing_plugin);
-            let cfg_path = steam_path.join("millennium").join("config").join("config.json");
-            disable_plugin_in_config(&cfg_path, PLUGIN_ID).map_err(Some)?;
-            uninstall_plugin_star(&steam_path).map_err(Some)?;
-
-            if remove_millennium {
-                send_progress(hwnd, &prog_slot, 82, t.step_removing_millennium);
-                uninstall_millennium_files(&steam_path).map_err(Some)?;
-                clear_install_state();
-                send_progress(hwnd, &prog_slot, 100, t.done_uninstall_all_msg);
-                Ok(t.done_uninstall_all_msg.to_string())
-            } else {
-                clear_install_state();
-                send_progress(hwnd, &prog_slot, 100, t.done_uninstall_plugin_msg);
-                Ok(t.done_uninstall_plugin_msg.to_string())
-            }
+            send_progress(hwnd, &prog_slot, 75, t.step_removing);
+            uninstall_standalone_loader(&steam_path).map_err(Some)?;
+            send_progress(hwnd, &prog_slot, 100, t.done_uninstall_msg);
+            Ok(t.done_uninstall_msg.to_string())
         })();
 
         match result {
-            Ok(msg) => send_done(hwnd, &done_slot, true, false, false, msg),
-            Err(None) => send_done(hwnd, &done_slot, false, false, false, t.cancelled_msg.to_string()),
+            Ok(msg) => send_done(hwnd, &done_slot, true, false, msg),
+            Err(None) => send_done(hwnd, &done_slot, false, false, t.cancelled_msg.to_string()),
             Err(Some(err)) => {
                 msgbox_error(hwnd, t.err_title, &err);
-                send_done(hwnd, &done_slot, false, false, false, err);
+                send_done(hwnd, &done_slot, false, false, err);
             }
         }
     });
@@ -816,22 +624,9 @@ unsafe fn draw_owner_checkbox(state: &AppState, dis: &DRAWITEMSTRUCT, hovered: b
     if state.checkbox_checked {
         let chk_pen = CreatePen(PS_SOLID, state.scale(2).max(2), COL_INK_DARK);
         let old_cp = SelectObject(hdc, chk_pen as _);
-        MoveToEx(
-            hdc,
-            box_rc.left + state.scale(3),
-            box_rc.top + state.scale(7),
-            ptr::null_mut(),
-        );
-        LineTo(
-            hdc,
-            box_rc.left + state.scale(6),
-            box_rc.top + state.scale(11),
-        );
-        LineTo(
-            hdc,
-            box_rc.left + state.scale(12),
-            box_rc.top + state.scale(4),
-        );
+        MoveToEx(hdc, box_rc.left + state.scale(3), box_rc.top + state.scale(7), ptr::null_mut());
+        LineTo(hdc, box_rc.left + state.scale(6), box_rc.top + state.scale(11));
+        LineTo(hdc, box_rc.left + state.scale(12), box_rc.top + state.scale(4));
         SelectObject(hdc, old_cp);
         DeleteObject(chk_pen as _);
     }
@@ -840,14 +635,7 @@ unsafe fn draw_owner_checkbox(state: &AppState, dis: &DRAWITEMSTRUCT, hovered: b
     let len = GetWindowTextW(dis.hwndItem, label.as_mut_ptr(), label.len() as i32);
 
     SetBkMode(hdc, TRANSPARENT as i32);
-    SetTextColor(
-        hdc,
-        if hovered {
-            COL_TEXT_BRIGHT
-        } else {
-            COL_TEXT_MAIN
-        },
-    );
+    SetTextColor(hdc, if hovered { COL_TEXT_BRIGHT } else { COL_TEXT_MAIN });
     let old_f = SelectObject(hdc, state.font_small as _);
     let mut text_rc = RECT {
         left: box_rc.right + state.scale(9),
@@ -855,13 +643,7 @@ unsafe fn draw_owner_checkbox(state: &AppState, dis: &DRAWITEMSTRUCT, hovered: b
         right: rc.right,
         bottom: rc.bottom,
     };
-    DrawTextW(
-        hdc,
-        label.as_ptr(),
-        len,
-        &mut text_rc,
-        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
-    );
+    DrawTextW(hdc, label.as_ptr(), len, &mut text_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, old_f);
 }
 
@@ -881,18 +663,13 @@ unsafe fn draw_owner_button(state: &AppState, dis: &DRAWITEMSTRUCT) {
     let mut label = vec![0u16; 128];
     let len = GetWindowTextW(dis.hwndItem, label.as_mut_ptr(), label.len() as i32);
 
-    // Language switch pill in top-right of canvas
     if dis.CtlID as isize == ID_BTN_LANG {
         let canvas_br = CreateSolidBrush(COL_CANVAS);
         FillRect(hdc, &rc, canvas_br);
         DeleteObject(canvas_br as _);
 
         let fill = if pressed { COL_INPUT_BG } else { COL_PANEL };
-        let border = if hovered && !disabled {
-            COL_BRASS
-        } else {
-            COL_DIVIDER
-        };
+        let border = if hovered && !disabled { COL_BRASS } else { COL_DIVIDER };
         draw_round_box(hdc, &rc, fill, border, state.scale(6));
 
         SetBkMode(hdc, TRANSPARENT as i32);
@@ -908,78 +685,41 @@ unsafe fn draw_owner_button(state: &AppState, dis: &DRAWITEMSTRUCT) {
         );
         let old_f = SelectObject(hdc, state.font_mono as _);
         let mut trc = rc;
-        DrawTextW(
-            hdc,
-            label.as_ptr(),
-            len,
-            &mut trc,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-        );
+        DrawTextW(hdc, label.as_ptr(), len, &mut trc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         SelectObject(hdc, old_f);
         return;
     }
 
-    // Clear corners to the underlying surface color (footer panel or main canvas)
-    let parent_bg = if dis.CtlID as isize == ID_BTN_BROWSE {
-        COL_CANVAS
-    } else {
-        COL_PANEL
-    };
+    let parent_bg = if dis.CtlID as isize == ID_BTN_BROWSE { COL_CANVAS } else { COL_PANEL };
     let bg_br = CreateSolidBrush(parent_bg);
     FillRect(hdc, &rc, bg_br);
     DeleteObject(bg_br as _);
 
-    // Primary CTA button (Brushed Brass for Install, Ruby for Uninstall, Sage for Launch)
     if dis.CtlID as isize == ID_BTN_PRIMARY {
         let (fill, border, text_col) = if disabled {
             (COL_BTN_DISABLED, COL_DIVIDER, COL_TEXT_DIM)
         } else {
             match state.phase {
                 UiPhase::ReadyUninstall => {
-                    let f = if pressed {
-                        COL_RUBY_DOWN
-                    } else if hovered {
-                        COL_RUBY_HOV
-                    } else {
-                        COL_RUBY
-                    };
+                    let f = if pressed { COL_RUBY_DOWN } else if hovered { COL_RUBY_HOV } else { COL_RUBY };
                     (f, f, COL_TEXT_BRIGHT)
                 }
-                UiPhase::FinishedInstall | UiPhase::FinishedUpdate => {
-                    let f = if pressed {
-                        COL_SAGE_BTN_DOWN
-                    } else if hovered {
-                        COL_SAGE_BTN_HOV
-                    } else {
-                        COL_SAGE_BTN
-                    };
+                UiPhase::FinishedInstall => {
+                    let f = if pressed { COL_SAGE_BTN_DOWN } else if hovered { COL_SAGE_BTN_HOV } else { COL_SAGE_BTN };
                     (f, f, COL_INK_DARK)
                 }
                 UiPhase::FinishedUninstall => {
-                    let f = if pressed {
-                        COL_GHOST_DOWN
-                    } else if hovered {
-                        COL_GHOST_HOV
-                    } else {
-                        COL_GHOST
-                    };
+                    let f = if pressed { COL_GHOST_DOWN } else if hovered { COL_GHOST_HOV } else { COL_GHOST };
                     (f, COL_BORDER_HOV, COL_TEXT_BRIGHT)
                 }
                 _ => {
-                    let f = if pressed {
-                        COL_BRASS_DOWN
-                    } else if hovered {
-                        COL_BRASS_HOV
-                    } else {
-                        COL_BRASS
-                    };
+                    let f = if pressed { COL_BRASS_DOWN } else if hovered { COL_BRASS_HOV } else { COL_BRASS };
                     (f, f, COL_INK_DARK)
                 }
             }
         };
 
         draw_round_box(hdc, &rc, fill, border, rad);
-
         SetBkMode(hdc, TRANSPARENT as i32);
         SetTextColor(hdc, text_col);
         let old_f = SelectObject(hdc, state.font_btn as _);
@@ -988,18 +728,11 @@ unsafe fn draw_owner_button(state: &AppState, dis: &DRAWITEMSTRUCT) {
             trc.top += 1;
             trc.bottom += 1;
         }
-        DrawTextW(
-            hdc,
-            label.as_ptr(),
-            len,
-            &mut trc,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-        );
+        DrawTextW(hdc, label.as_ptr(), len, &mut trc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         SelectObject(hdc, old_f);
         return;
     }
 
-    // Secondary flat steel buttons (Browse, Reinstall, Close)
     let fill = if disabled {
         COL_BTN_DISABLED
     } else if pressed {
@@ -1009,23 +742,13 @@ unsafe fn draw_owner_button(state: &AppState, dis: &DRAWITEMSTRUCT) {
     } else {
         COL_GHOST
     };
-    let border = if hovered && !disabled {
-        COL_BORDER_HOV
-    } else {
-        COL_DIVIDER
-    };
+    let border = if hovered && !disabled { COL_BORDER_HOV } else { COL_DIVIDER };
     draw_round_box(hdc, &rc, fill, border, rad);
 
     SetBkMode(hdc, TRANSPARENT as i32);
     SetTextColor(
         hdc,
-        if disabled {
-            COL_TEXT_DIM
-        } else if hovered {
-            COL_TEXT_BRIGHT
-        } else {
-            COL_TEXT_MAIN
-        },
+        if disabled { COL_TEXT_DIM } else if hovered { COL_TEXT_BRIGHT } else { COL_TEXT_MAIN },
     );
     let old_f = SelectObject(hdc, state.font_small as _);
     let mut trc = rc;
@@ -1033,24 +756,13 @@ unsafe fn draw_owner_button(state: &AppState, dis: &DRAWITEMSTRUCT) {
         trc.top += 1;
         trc.bottom += 1;
     }
-    DrawTextW(
-        hdc,
-        label.as_ptr(),
-        len,
-        &mut trc,
-        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-    );
+    DrawTextW(hdc, label.as_ptr(), len, &mut trc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, old_f);
 }
 
 unsafe fn draw_divider(hdc: HDC, left: i32, right: i32, y: i32) {
     let br = CreateSolidBrush(COL_DIVIDER);
-    let rc = RECT {
-        left,
-        top: y,
-        right,
-        bottom: y + 1,
-    };
+    let rc = RECT { left, top: y, right, bottom: y + 1 };
     FillRect(hdc, &rc, br);
     DeleteObject(br as _);
 }
@@ -1061,7 +773,6 @@ unsafe fn paint_window(state: &AppState) {
     let mut client: RECT = std::mem::zeroed();
     GetClientRect(state.hwnd, &mut client);
 
-    // Double-buffered painting -> zero flicker
     let mem_dc = CreateCompatibleDC(real_hdc);
     let mem_bmp = CreateCompatibleBitmap(real_hdc, client.right, client.bottom);
     let old_bmp = SelectObject(mem_dc, mem_bmp as _);
@@ -1073,29 +784,16 @@ unsafe fn paint_window(state: &AppState) {
     let content_r = client.right - pad;
     let footer_y = client.bottom - s(64);
 
-    // 1. Matte obsidian canvas
     let canvas_br = CreateSolidBrush(COL_CANVAS);
     FillRect(hdc, &client, canvas_br);
     DeleteObject(canvas_br as _);
 
-    // 2. Signature 2px brushed-brass top hairline
-    let top_rule = RECT {
-        left: 0,
-        top: 0,
-        right: client.right,
-        bottom: s(2).max(2),
-    };
+    let top_rule = RECT { left: 0, top: 0, right: client.right, bottom: s(2).max(2) };
     let brass_br = CreateSolidBrush(COL_BRASS);
     FillRect(hdc, &top_rule, brass_br);
     DeleteObject(brass_br as _);
 
-    // 3. Machined footer tray (#181a1f)
-    let ftr_rc = RECT {
-        left: 0,
-        top: footer_y,
-        right: client.right,
-        bottom: client.bottom,
-    };
+    let ftr_rc = RECT { left: 0, top: footer_y, right: client.right, bottom: client.bottom };
     let ftr_br = CreateSolidBrush(COL_PANEL);
     FillRect(hdc, &ftr_rc, ftr_br);
     DeleteObject(ftr_br as _);
@@ -1103,20 +801,9 @@ unsafe fn paint_window(state: &AppState) {
 
     SetBkMode(hdc, TRANSPARENT as i32);
 
-    // 4. Dynamic Hero Row (NO redundant copy of window title!)
     if !state.hicon_emblem.is_null() {
         let icon_sz = s(36);
-        DrawIconEx(
-            hdc,
-            pad,
-            s(19),
-            state.hicon_emblem,
-            icon_sz,
-            icon_sz,
-            0,
-            ptr::null_mut(),
-            DI_NORMAL,
-        );
+        DrawIconEx(hdc, pad, s(19), state.hicon_emblem, icon_sz, icon_sz, 0, ptr::null_mut(), DI_NORMAL);
     }
 
     let hero_title = match state.phase {
@@ -1125,65 +812,28 @@ unsafe fn paint_window(state: &AppState) {
         UiPhase::ReadyUninstall => t.hero_ready_uninstall,
         UiPhase::Working => t.hero_working,
         UiPhase::FinishedInstall => t.hero_done_install,
-        UiPhase::FinishedUpdate => t.hero_done_update,
         UiPhase::FinishedUninstall => t.hero_done_uninstall,
     };
 
     let old_f = SelectObject(hdc, state.font_hero as _);
     SetTextColor(hdc, COL_TEXT_BRIGHT);
-    let mut rc_hero = RECT {
-        left: pad + s(48),
-        top: s(17),
-        right: content_r - s(76),
-        bottom: s(40),
-    };
-    let hero_w = to_wide(hero_title);
-    DrawTextW(
-        hdc,
-        hero_w.as_ptr(),
-        -1,
-        &mut rc_hero,
-        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-    );
+    let mut rc_hero = RECT { left: pad + s(48), top: s(17), right: content_r - s(76), bottom: s(40) };
+    DrawTextW(hdc, to_wide(hero_title).as_ptr(), -1, &mut rc_hero, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     SelectObject(hdc, state.font_small as _);
-    SetTextColor(hdc, COL_TEXT_MUTED);
-    let mut rc_sub = RECT {
-        left: pad + s(48),
-        top: s(40),
-        right: content_r - s(76),
-        bottom: s(58),
-    };
+    SetTextColor(hdc, COL_BRASS_TEXT);
+    let mut rc_sub = RECT { left: pad + s(48), top: s(40), right: content_r - s(76), bottom: s(58) };
     let sub_str = format_hero_subtitle(state.lang);
-    let sub_w = to_wide(&sub_str);
-    DrawTextW(
-        hdc,
-        sub_w.as_ptr(),
-        -1,
-        &mut rc_sub,
-        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-    );
+    DrawTextW(hdc, to_wide(&sub_str).as_ptr(), -1, &mut rc_sub, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     draw_divider(hdc, pad, content_r, s(72));
 
-    // 5. Steam folder (sentence-case label + monospace recessed tray)
     SelectObject(hdc, state.font_label as _);
     SetTextColor(hdc, COL_TEXT_MUTED);
-    let mut rc_sec = RECT {
-        left: pad,
-        top: s(85),
-        right: content_r,
-        bottom: s(102),
-    };
-    let sec_w = to_wide(t.section_steam);
-    DrawTextW(hdc, sec_w.as_ptr(), -1, &mut rc_sec, DT_LEFT | DT_SINGLELINE);
+    let mut rc_sec = RECT { left: pad, top: s(85), right: content_r, bottom: s(102) };
+    DrawTextW(hdc, to_wide(t.section_steam).as_ptr(), -1, &mut rc_sec, DT_LEFT | DT_SINGLELINE);
 
-    let input_rc = RECT {
-        left: pad,
-        top: s(106),
-        right: content_r - s(98),
-        bottom: s(136),
-    };
+    let input_rc = RECT { left: pad, top: s(106), right: content_r - s(98), bottom: s(136) };
     draw_round_box(hdc, &input_rc, COL_INPUT_BG, COL_DIVIDER, s(5));
 
     SelectObject(hdc, state.font_mono as _);
@@ -1192,196 +842,84 @@ unsafe fn paint_window(state: &AppState) {
         .as_ref()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|| t.steam_not_found.to_string());
-    SetTextColor(
-        hdc,
-        if state.steam_path.is_some() {
-            COL_TEXT_BRIGHT
-        } else {
-            COL_DANGER_TEXT
-        },
-    );
-    let mut rc_path = RECT {
-        left: input_rc.left + s(11),
-        top: input_rc.top,
-        right: input_rc.right - s(8),
-        bottom: input_rc.bottom,
-    };
-    let path_w = to_wide(&path_str);
-    DrawTextW(
-        hdc,
-        path_w.as_ptr(),
-        -1,
-        &mut rc_path,
-        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-    );
+    SetTextColor(hdc, if state.steam_path.is_some() { COL_TEXT_BRIGHT } else { COL_DANGER_TEXT });
+    let mut rc_path = RECT { left: input_rc.left + s(11), top: input_rc.top, right: input_rc.right - s(8), bottom: input_rc.bottom };
+    DrawTextW(hdc, to_wide(&path_str).as_ptr(), -1, &mut rc_path, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
-    // 6. Compact 2-row status readout (Steam Roulette first, loader second)
     let row1_y = s(150);
     let row2_y = s(174);
     let col_val_x = pad + s(124);
 
     SelectObject(hdc, state.font_small as _);
     SetTextColor(hdc, COL_TEXT_MUTED);
-    let mut r1_l = RECT {
-        left: pad,
-        top: row1_y,
-        right: col_val_x - s(8),
-        bottom: row1_y + s(20),
-    };
-    let l1_w = to_wide(t.label_plugin);
-    DrawTextW(hdc, l1_w.as_ptr(), -1, &mut r1_l, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    let mut r1_l = RECT { left: pad, top: row1_y, right: col_val_x - s(8), bottom: row1_y + s(20) };
+    DrawTextW(hdc, to_wide(t.label_status).as_ptr(), -1, &mut r1_l, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    let (plugin_val_col, plugin_val_str) = if state.has_plugin && state.update_available {
-        let from_ver = state.installed_plugin_version.as_deref().unwrap_or("1.0.0");
-        (COL_BRASS_TEXT, format_plugin_update_row(from_ver))
-    } else if state.has_plugin {
-        (
-            COL_SAGE,
-            format_plugin_present(state.lang, state.installed_plugin_version.as_deref()),
-        )
-    } else {
-        (COL_TEXT_MAIN, t.val_plugin_missing.to_string())
+    let (p_col, p_str) = match state.installed_version.as_deref() {
+        Some(v) if v == STANDALONE_VERSION => (COL_SAGE, format_installed_badge(state.lang, v)),
+        Some(v) => (COL_BRASS_TEXT, format_installed_badge(state.lang, v)),
+        None => (COL_TEXT_MAIN, t.val_not_installed.to_string()),
     };
-    SetTextColor(hdc, plugin_val_col);
-    let mut r1_v = RECT {
-        left: col_val_x,
-        top: row1_y,
-        right: content_r,
-        bottom: row1_y + s(20),
-    };
-    let v1_w = to_wide(&plugin_val_str);
-    DrawTextW(hdc, v1_w.as_ptr(), -1, &mut r1_v, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    SetTextColor(hdc, p_col);
+    let mut r1_v = RECT { left: col_val_x, top: row1_y, right: content_r, bottom: row1_y + s(20) };
+    DrawTextW(hdc, to_wide(&p_str).as_ptr(), -1, &mut r1_v, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     SetTextColor(hdc, COL_TEXT_MUTED);
-    let mut r2_l = RECT {
-        left: pad,
-        top: row2_y,
-        right: col_val_x - s(8),
-        bottom: row2_y + s(20),
-    };
-    let l2_w = to_wide(t.label_loader);
-    DrawTextW(hdc, l2_w.as_ptr(), -1, &mut r2_l, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    let mut r2_l = RECT { left: pad, top: row2_y, right: col_val_x - s(8), bottom: row2_y + s(20) };
+    DrawTextW(hdc, to_wide(t.label_mode).as_ptr(), -1, &mut r2_l, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    SetTextColor(
-        hdc,
-        if state.has_millennium {
-            COL_SAGE
-        } else {
-            COL_BRASS_TEXT
-        },
-    );
-    let mut r2_v = RECT {
-        left: col_val_x,
-        top: row2_y,
-        right: content_r,
-        bottom: row2_y + s(20),
-    };
-    let v2_w = to_wide(if state.has_millennium {
-        t.val_loader_present
+    let (m_col, m_str) = if state.has_foreign_userenv {
+        (COL_DANGER_TEXT, t.val_mode_foreign_dll)
     } else {
-        t.val_loader_missing
-    });
-    DrawTextW(
-        hdc,
-        v2_w.as_ptr(),
-        -1,
-        &mut r2_v,
-        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
-    );
+        (COL_SAGE, t.val_mode_ready)
+    };
+    SetTextColor(hdc, m_col);
+    let mut r2_v = RECT { left: col_val_x, top: row2_y, right: content_r, bottom: row2_y + s(20) };
+    DrawTextW(hdc, to_wide(m_str).as_ptr(), -1, &mut r2_v, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     draw_divider(hdc, pad, content_r, s(208));
 
-    // 7. Plain-language explanation with brass vertical rule matched to exact text height
     let note_top = s(220);
     let note_bot = s(292);
     SelectObject(hdc, state.font_body as _);
     SetTextColor(hdc, COL_TEXT_MAIN);
-    let explain_owned: String;
     let explain = match state.phase {
-        UiPhase::FinishedInstall | UiPhase::FinishedUpdate | UiPhase::FinishedUninstall => {
-            state.status_line.as_str()
-        }
-        UiPhase::ReadyUpdate => {
-            let from_ver = state.installed_plugin_version.as_deref().unwrap_or("1.0.0");
-            explain_owned = format_explain_update(state.lang, from_ver);
-            explain_owned.as_str()
-        }
+        UiPhase::FinishedInstall | UiPhase::FinishedUninstall => state.status_line.as_str(),
+        UiPhase::ReadyUpdate => t.explain_update,
         UiPhase::ReadyUninstall => t.explain_installed,
-        _ => {
-            if state.has_millennium {
-                t.explain_plugin_only
-            } else {
-                t.explain_fresh_install
-            }
-        }
+        _ => t.explain_install,
     };
     let exp_w = to_wide(explain);
-    let mut rc_calc = RECT {
-        left: pad + s(13),
-        top: note_top,
-        right: content_r,
-        bottom: note_bot,
-    };
-    DrawTextW(hdc, exp_w.as_ptr(), -1, &mut rc_calc, DT_WORDBREAK | 0x00000400 /* DT_CALCRECT */);
+    let mut rc_calc = RECT { left: pad + s(13), top: note_top, right: content_r, bottom: note_bot };
+    DrawTextW(hdc, exp_w.as_ptr(), -1, &mut rc_calc, DT_WORDBREAK | 0x00000400);
     let bar_bot = rc_calc.bottom.min(note_bot).max(note_top + s(18));
 
-    let accent_bar = RECT {
-        left: pad,
-        top: note_top + s(2),
-        right: pad + s(2).max(2),
-        bottom: bar_bot - s(1),
-    };
+    let accent_bar = RECT { left: pad, top: note_top + s(2), right: pad + s(2).max(2), bottom: bar_bot - s(1) };
     let accent_col = match state.phase {
-        UiPhase::FinishedInstall | UiPhase::FinishedUpdate | UiPhase::FinishedUninstall => COL_SAGE,
+        UiPhase::FinishedInstall | UiPhase::FinishedUninstall => COL_SAGE,
         _ => COL_BRASS,
     };
     let acc_br = CreateSolidBrush(accent_col);
     FillRect(hdc, &accent_bar, acc_br);
     DeleteObject(acc_br as _);
 
-    let mut rc_exp = RECT {
-        left: pad + s(13),
-        top: note_top,
-        right: content_r,
-        bottom: note_bot,
-    };
+    let mut rc_exp = RECT { left: pad + s(13), top: note_top, right: content_r, bottom: note_bot };
     DrawTextW(hdc, exp_w.as_ptr(), -1, &mut rc_exp, DT_WORDBREAK);
 
-    // 8. Progress bar while working (or status line on cancel/error)
     let show_bar = state.phase == UiPhase::Working
         || (!state.status_line.is_empty()
             && state.phase != UiPhase::FinishedInstall
-            && state.phase != UiPhase::FinishedUpdate
             && state.phase != UiPhase::FinishedUninstall);
     if show_bar {
         SelectObject(hdc, state.font_small as _);
         SetTextColor(hdc, COL_TEXT_MUTED);
-        let mut rc_st = RECT {
-            left: pad,
-            top: footer_y - s(38),
-            right: content_r,
-            bottom: footer_y - s(20),
-        };
-        let st_w = to_wide(&state.status_line);
-        DrawTextW(
-            hdc,
-            st_w.as_ptr(),
-            -1,
-            &mut rc_st,
-            DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS,
-        );
+        let mut rc_st = RECT { left: pad, top: footer_y - s(38), right: content_r, bottom: footer_y - s(20) };
+        DrawTextW(hdc, to_wide(&state.status_line).as_ptr(), -1, &mut rc_st, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
 
-        let bar_rc = RECT {
-            left: pad,
-            top: footer_y - s(16),
-            right: content_r,
-            bottom: footer_y - s(8),
-        };
+        let bar_rc = RECT { left: pad, top: footer_y - s(16), right: content_r, bottom: footer_y - s(8) };
         draw_round_box(hdc, &bar_rc, COL_INPUT_BG, COL_DIVIDER, s(4));
-
         if state.progress_pct > 0 {
-            let fill_w =
-                ((bar_rc.right - bar_rc.left - 2) as u64 * state.progress_pct as u64 / 100) as i32;
+            let fill_w = ((bar_rc.right - bar_rc.left - 2) as u64 * state.progress_pct as u64 / 100) as i32;
             if fill_w > 0 {
                 let fill_rc = RECT {
                     left: bar_rc.left + 1,
@@ -1402,12 +940,7 @@ unsafe fn paint_window(state: &AppState) {
     EndPaint(state.hwnd, &ps);
 }
 
-unsafe extern "system" fn wnd_proc(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
+unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut AppState;
     if ptr.is_null() {
         return DefWindowProcW(hwnd, msg, wparam, lparam);
@@ -1451,10 +984,9 @@ unsafe extern "system" fn wnd_proc(
                     state.sync_controls();
                 }
                 ID_BTN_PRIMARY => match state.phase {
-                    UiPhase::ReadyInstall => start_install_worker(state, false, false),
-                    UiPhase::ReadyUpdate => start_install_worker(state, true, true),
+                    UiPhase::ReadyInstall | UiPhase::ReadyUpdate => start_install_worker(state),
                     UiPhase::ReadyUninstall => start_uninstall_worker(state),
-                    UiPhase::FinishedInstall | UiPhase::FinishedUpdate => {
+                    UiPhase::FinishedInstall => {
                         if let Some(ref sp) = state.steam_path {
                             let _ = launch_steam(sp);
                         }
@@ -1467,8 +999,8 @@ unsafe extern "system" fn wnd_proc(
                 },
                 ID_BTN_SECONDARY => match state.phase {
                     UiPhase::ReadyUpdate => start_uninstall_worker(state),
-                    UiPhase::ReadyUninstall => start_install_worker(state, true, false),
-                    UiPhase::FinishedInstall | UiPhase::FinishedUpdate => {
+                    UiPhase::ReadyUninstall => start_install_worker(state),
+                    UiPhase::FinishedInstall => {
                         DestroyWindow(hwnd);
                     }
                     _ => {}
@@ -1493,9 +1025,7 @@ unsafe extern "system" fn wnd_proc(
                 if outcome.success {
                     state.status_line = outcome.message;
                     state.progress_pct = 100;
-                    state.phase = if outcome.installed_now && outcome.was_update {
-                        UiPhase::FinishedUpdate
-                    } else if outcome.installed_now {
+                    state.phase = if outcome.installed_now {
                         UiPhase::FinishedInstall
                     } else {
                         UiPhase::FinishedUninstall
@@ -1558,7 +1088,11 @@ fn main() {
         };
         RegisterClassExW(&wc);
 
-        let lang = Lang::detect_system();
+        let lang = match std::env::args().find(|a| a.starts_with("--lang=")).as_deref() {
+            Some("--lang=en") => Lang::En,
+            Some("--lang=ru") => Lang::Ru,
+            _ => Lang::detect_system(),
+        };
         let title_w = to_wide(texts(lang).window_title);
         let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
 
@@ -1580,28 +1114,12 @@ fn main() {
             return;
         }
 
-        // Blend native title bar seamlessly with the obsidian canvas on Windows 11 (falls back cleanly on Win10)
         let dark_mode: i32 = 1;
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            20, // DWMWA_USE_IMMERSIVE_DARK_MODE
-            &dark_mode as *const i32 as *const _,
-            std::mem::size_of::<i32>() as u32,
-        );
+        let _ = DwmSetWindowAttribute(hwnd, 20, &dark_mode as *const i32 as *const _, 4);
         let caption_col: COLORREF = COL_CANVAS;
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            35, // DWMWA_CAPTION_COLOR
-            &caption_col as *const COLORREF as *const _,
-            std::mem::size_of::<COLORREF>() as u32,
-        );
+        let _ = DwmSetWindowAttribute(hwnd, 35, &caption_col as *const COLORREF as *const _, 4);
         let border_col: COLORREF = COL_DIVIDER;
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            34, // DWMWA_BORDER_COLOR
-            &border_col as *const COLORREF as *const _,
-            std::mem::size_of::<COLORREF>() as u32,
-        );
+        let _ = DwmSetWindowAttribute(hwnd, 34, &border_col as *const COLORREF as *const _, 4);
 
         let dpi = {
             let d = GetDpiForWindow(hwnd);
@@ -1611,26 +1129,13 @@ fn main() {
 
         let client_w = s(520);
         let client_h = s(396);
-        let mut adj = RECT {
-            left: 0,
-            top: 0,
-            right: client_w,
-            bottom: client_h,
-        };
+        let mut adj = RECT { left: 0, top: 0, right: client_w, bottom: client_h };
         AdjustWindowRectExForDpi(&mut adj, style, 0, 0, dpi);
         let win_w = adj.right - adj.left;
         let win_h = adj.bottom - adj.top;
         let scr_w = GetSystemMetrics(SM_CXSCREEN);
         let scr_h = GetSystemMetrics(SM_CYSCREEN);
-        SetWindowPos(
-            hwnd,
-            ptr::null_mut(),
-            (scr_w - win_w) / 2,
-            (scr_h - win_h) / 2,
-            win_w,
-            win_h,
-            SWP_NOZORDER,
-        );
+        SetWindowPos(hwnd, ptr::null_mut(), (scr_w - win_w) / 2, (scr_h - win_h) / 2, win_w, win_h, SWP_NOZORDER);
 
         let btn_class = to_wide("BUTTON");
         let pad = s(24);
@@ -1638,78 +1143,34 @@ fn main() {
         let footer_y = client_h - s(64);
 
         let btn_lang = CreateWindowExW(
-            0,
-            btn_class.as_ptr(),
-            to_wide("RU / en").as_ptr(),
+            0, btn_class.as_ptr(), to_wide("RU / en").as_ptr(),
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW as u32,
-            client_w - pad - s(66),
-            s(24),
-            s(66),
-            s(26),
-            hwnd,
-            ID_BTN_LANG as _,
-            hinstance,
-            ptr::null(),
+            client_w - pad - s(66), s(24), s(66), s(26),
+            hwnd, ID_BTN_LANG as _, hinstance, ptr::null(),
         );
-
         let btn_browse = CreateWindowExW(
-            0,
-            btn_class.as_ptr(),
-            to_wide("...").as_ptr(),
+            0, btn_class.as_ptr(), to_wide("...").as_ptr(),
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW as u32,
-            client_w - pad - s(90),
-            s(106),
-            s(90),
-            s(30),
-            hwnd,
-            ID_BTN_BROWSE as _,
-            hinstance,
-            ptr::null(),
+            client_w - pad - s(90), s(106), s(90), s(30),
+            hwnd, ID_BTN_BROWSE as _, hinstance, ptr::null(),
         );
-
         let chk_option = CreateWindowExW(
-            0,
-            btn_class.as_ptr(),
-            to_wide("").as_ptr(),
+            0, btn_class.as_ptr(), to_wide("").as_ptr(),
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW as u32,
-            pad,
-            footer_y - s(36),
-            inner_w,
-            s(24),
-            hwnd,
-            ID_CHK_OPTION as _,
-            hinstance,
-            ptr::null(),
+            pad, footer_y - s(36), inner_w, s(24),
+            hwnd, ID_CHK_OPTION as _, hinstance, ptr::null(),
         );
-
         let btn_secondary = CreateWindowExW(
-            0,
-            btn_class.as_ptr(),
-            to_wide("").as_ptr(),
+            0, btn_class.as_ptr(), to_wide("").as_ptr(),
             WS_CHILD | WS_TABSTOP | BS_OWNERDRAW as u32,
-            pad,
-            footer_y + s(14),
-            s(138),
-            s(36),
-            hwnd,
-            ID_BTN_SECONDARY as _,
-            hinstance,
-            ptr::null(),
+            pad, footer_y + s(14), s(138), s(36),
+            hwnd, ID_BTN_SECONDARY as _, hinstance, ptr::null(),
         );
-
         let btn_primary = CreateWindowExW(
-            0,
-            btn_class.as_ptr(),
-            to_wide("").as_ptr(),
+            0, btn_class.as_ptr(), to_wide("").as_ptr(),
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW as u32,
-            client_w - pad - s(188),
-            footer_y + s(14),
-            s(188),
-            s(36),
-            hwnd,
-            ID_BTN_PRIMARY as _,
-            hinstance,
-            ptr::null(),
+            client_w - pad - s(188), footer_y + s(14), s(188), s(36),
+            hwnd, ID_BTN_PRIMARY as _, hinstance, ptr::null(),
         );
 
         for ctrl in [btn_lang, btn_browse, chk_option, btn_secondary, btn_primary] {
@@ -1721,11 +1182,8 @@ fn main() {
             dpi,
             lang,
             steam_path: detect_steam_path(),
-            has_millennium: false,
-            has_plugin: false,
-            installed_plugin_version: None,
-            update_available: false,
-            we_installed_millennium: false,
+            installed_version: None,
+            has_foreign_userenv: false,
             phase: UiPhase::ReadyInstall,
             progress_pct: 0,
             status_line: String::new(),

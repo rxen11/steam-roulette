@@ -4,7 +4,7 @@
 
 # Steam Roulette
 
-A roulette inside Steam for the games you bought and never played.
+A standalone roulette inside Steam for the games you bought and never played.
 
 <p>
   <a href="https://github.com/rxen11/steam-roulette/releases/latest">
@@ -32,7 +32,7 @@ A roulette inside Steam for the games you bought and never played.
 - Filters **games only** — skips DLC, software, tools, soundtracks, demos, hidden and unreleased items.
 - Modes: **Never played**, **< 2 hours**, **All**, plus a one-click **Installed** toggle and **multi-select Genre / Controller** filter.
 - Filters out giveaway junk locally using Steam review scores (**Any**, **Positive+**, **Very Positive+**), Steam collections, an optional **Hide F2P** toggle, and a personal exclude button (`⊘`).
-- Shows how many games you still haven't touched, with optional click sounds and **EN / RU** UI.
+- Shows how many games you still haven't touched, remembers the last rolled game across restarts, with optional click sounds and **EN / RU** UI.
 - Lets you **Play / Install**, jump straight to the game in your **Library**, or open its **Store** page right from the result card.
 
 ## Screenshots
@@ -49,25 +49,27 @@ A roulette inside Steam for the games you bought and never played.
 1. Download **`SteamRoulette-Setup.exe`** from [Releases](https://github.com/rxen11/steam-roulette/releases/latest).
 2. Run it, confirm, and click **Install**.
 
-To update or uninstall later, run the same `.exe` — it detects your installed version automatically.
+Setup works **100% offline** with zero external dependencies — it drops a single local loader (`bin\cef\cef.win64\userenv.dll`) into your Steam folder. To update or uninstall cleanly later, run the same `.exe`.
 
 <p align="center">
   <img src="docs/assets/installer.png" alt="Setup window" width="460" />
 </p>
 
-> **Note:** Uses the open-source [Millennium](https://github.com/SteamClientHomebrew/Millennium) loader (third-party Steam mod, not by Valve). Setup downloads the latest stable release from official GitHub with SHA-256 and signature checks (tested on `v3.10.0`), or leaves your existing install untouched.
+> **Note:** Third-party Steam client mod (not by Valve). Built for Steam's Chromium `126` runtime with automatic ABI checks — if Valve upgrades Steam's Chromium version, the loader safely disables itself instead of crashing Steam until an update is released.
 
 <details>
 <summary>Manual install &amp; building from source</summary>
 
-**Manual install (if you already have Millennium v3+):**  
-Download `steam-roulette.star` from [Releases](https://github.com/rxen11/steam-roulette/releases/latest), drop it into `%STEAM%\millennium\plugins\`, and enable it in **Steam → Millennium → Plugins**.
+**Manual install:**  
+Download `userenv.dll` from [Releases](https://github.com/rxen11/steam-roulette/releases/latest) and place it into `%STEAM%\bin\cef\cef.win64\` while Steam is closed. Remove the file to uninstall.
 
 **Build from source (Node.js 22+ and Rust):**
 
 ```powershell
-cd plugin && npm ci && npm test && npm run build
-cd ..\installer && cargo test && cargo build --release
+cd plugin && npm ci && npm run typecheck && npm test
+cd ..\standalone && npm ci && npm run build
+cd loader && cargo test && cargo build --release
+cd ..\..\installer && cargo test && cargo build --release
 ```
 
 </details>
@@ -75,7 +77,7 @@ cd ..\installer && cargo test && cargo build --release
 ## Privacy
 
 - Runs 100% locally inside Steam (`appStore` / `collectionStore`).
-- No Steam Web API key, no reading tokens/cookies/passwords, no network requests or telemetry.
+- No Steam Web API key, no reading tokens/cookies/passwords, no network requests, no open ports, and no telemetry.
 
 ---
 
@@ -83,7 +85,7 @@ cd ..\installer && cargo test && cargo build --release
 
 <p align="right"><a href="#steam-roulette">↑ English</a></p>
 
-Рулетка прямо в библиотеке Steam для игр, которые ты купил и так ни разу не запустил.
+Автономная рулетка прямо в библиотеке Steam для игр, которые ты купил и так ни разу не запустил.
 
 ### Что умеет
 
@@ -91,7 +93,7 @@ cd ..\installer && cargo test && cargo build --release
 - Берёт **только игры** — без DLC, программ, инструментов, саундтреков, демо, скрытых и невышедших.
 - Фильтры: **Ни разу**, **< 2 часов**, **Все игры**, плюс быстрый тумблер **Установленные** и мультивыбор **Жанров / Геймпада**.
 - Отсекает мусор с раздач локально по отзывам Steam (**Любые**, **Положит.+**, **Очень положит.+**), по коллекциям Steam, тумблеру **Скрывать F2P** и кнопке исключения (`⊘`).
-- Показывает, сколько игр ещё не запускались, есть отключаемые щелчки и переключение **RU / EN**.
+- Показывает, сколько игр ещё не запускались, запоминает последнюю выпавшую игру, есть отключаемые щелчки и переключение **RU / EN**.
 - Из выпавшей карточки можно сразу нажать **Играть / Установить**, перейти в **Библиотеку** или открыть **Магазин**.
 
 ### Установка и удаление (Windows)
@@ -99,21 +101,21 @@ cd ..\installer && cargo test && cargo build --release
 1. Скачай **`SteamRoulette-Setup.exe`** в [Releases](https://github.com/rxen11/steam-roulette/releases/latest).
 2. Открой, поставь галочку и нажми **Установить**.
 
-Для обновления или удаления запусти этот же `.exe` — он сам определит установленную версию.
+Установщик работает **полностью офлайн** и без сторонних зависимостей — кладёт ровно 1 локальный файл (`bin\cef\cef.win64\userenv.dll`). Для обновления или чистого удаления запусти этот же `.exe`.
 
-> **Примечание:** под капотом используется открытый загрузчик [Millennium](https://github.com/SteamClientHomebrew/Millennium) (сторонний мод Steam, не от Valve). Если его нет, установщик скачает последний стабильный релиз с официального GitHub с проверкой SHA-256 и подписи (проверено на `v3.10.0`); если уже стоит — не тронет. При удалении загрузчик убирается только по твоей галочке.
+> **Примечание:** сторонний мод клиента Steam (не от Valve). Собран под Chromium `126` в Steam со встроенной проверкой совместимости — если Valve обновят версию движка, мод просто тихо отключится, не роняя Steam, пока не выйдет обновление.
 
 <details>
 <summary>Ручная установка</summary>
 
-Если загрузчик уже установлен, можно просто скачать `steam-roulette.star` из [Releases](https://github.com/rxen11/steam-roulette/releases/latest) и положить в `%STEAM%\millennium\plugins\`.
+Скачай `userenv.dll` из [Releases](https://github.com/rxen11/steam-roulette/releases/latest) и положи в `%STEAM%\bin\cef\cef.win64\` при закрытом Steam. Чтобы удалить — просто убери этот файл.
 
 </details>
 
 ### Приватность
 
 - Работает полностью локально внутри клиента Steam.
-- Без ключей Steam API, не читает токены/куки/пароли, ничего никуда не отправляет.
+- Без ключей Steam API, не читает токены/куки/пароли, без открытых портов, ничего никуда не отправляет.
 
 ---
 

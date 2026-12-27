@@ -1,0 +1,28 @@
+[package]
+name = "steam-roulette-loader"
+version = "2.0.0"
+edition = "2021"
+license = "MIT"
+description = "Minimal standalone CEF loader DLL (userenv.dll proxy) for Steam Roulette."
+
+[lib]
+name = "userenv"
+crate-type = ["cdylib"]
+
+[dependencies.windows-sys]
+version = "0.59"
+features = [
+    "Win32_Foundation",
+    "Win32_System_Environment",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
