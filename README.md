@@ -8,7 +8,7 @@ A standalone roulette inside Steam for the games you bought and never played.
 
 <p>
   <a href="https://github.com/rxen11/steam-roulette/releases/latest">
-    <img src="https://img.shields.io/github/v/release/rxen11/steam-roulette?style=flat-square&color=e2a248&labelColor=181a1f" alt="Release" />
+    <img src="https://img.shields.io/badge/release-v2.1.1-e2a248?style=flat-square&labelColor=181a1f" alt="Release" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-76c68c?style=flat-square&labelColor=181a1f" alt="MIT" />

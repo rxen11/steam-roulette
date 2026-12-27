@@ -48,8 +48,9 @@ export const STEAM_ROULETTE_CSS = `
 }
 
 .sr-lib-btn svg {
-	width: 19px;
-	height: 19px;
+	width: 25px;
+	height: 25px;
+	flex-shrink: 0;
 	transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -68,8 +69,8 @@ export const STEAM_ROULETTE_CSS = `
 }
 
 .sr-lib-btn--compact svg {
-	width: 15px;
-	height: 15px;
+	width: 18px;
+	height: 18px;
 }
 
 /* Keyframe animations */

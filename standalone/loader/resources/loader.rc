@@ -1,8 +1,8 @@
 #include <winver.h>
 
 1 VERSIONINFO
-FILEVERSION     2,1,0,0
-PRODUCTVERSION  2,1,0,0
+FILEVERSION     2,1,1,0
+PRODUCTVERSION  2,1,1,0
 FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
 FILEFLAGS       0
 FILEOS          VOS_NT_WINDOWS32
@@ -15,12 +15,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Steam Roulette (Open Source)"
             VALUE "FileDescription",  "Steam Roulette Standalone Loader"
-            VALUE "FileVersion",      "2.1.0.0"
+            VALUE "FileVersion",      "2.1.1.0"
             VALUE "InternalName",     "SteamRouletteLoader"
             VALUE "LegalCopyright",   "MIT License"
             VALUE "OriginalFilename", "userenv.dll"
             VALUE "ProductName",      "Steam Roulette"
-            VALUE "ProductVersion",   "2.1.0"
+            VALUE "ProductVersion",   "2.1.1"
         END
     END
     BLOCK "VarFileInfo"
