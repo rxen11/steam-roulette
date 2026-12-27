@@ -128,7 +128,7 @@ export const STEAM_ROULETTE_CSS = `
 }
 
 .sr-modal {
-	width: min(840px, 94vw);
+	width: min(880px, 95vw);
 	max-height: 92vh;
 	overflow: visible;
 	display: flex;
@@ -255,13 +255,14 @@ export const STEAM_ROULETTE_CSS = `
 	height: 15px;
 }
 
-/* Decluttered compact dropdown toolbar */
+/* Decluttered single-row dropdown toolbar (locked height so selecting genres never shifts modal size) */
 .sr-toolbar {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 10px;
+	gap: 8px;
 	padding: 11px 22px 10px;
+	min-height: 52px;
 	position: relative;
 	z-index: 30;
 }
@@ -269,12 +270,14 @@ export const STEAM_ROULETTE_CSS = `
 .sr-dropdown-row {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	flex-wrap: wrap;
+	gap: 6px;
+	flex-wrap: nowrap;
+	min-width: 0;
 }
 
 .sr-dd-wrap {
 	position: relative;
+	flex-shrink: 0;
 }
 
 .sr-dd-trigger {
@@ -284,14 +287,21 @@ export const STEAM_ROULETTE_CSS = `
 	border-radius: 2px;
 	color: #dfe3e6;
 	font-family: inherit;
-	font-size: 12.5px;
+	font-size: 12px;
 	font-weight: 500;
-	padding: 6px 10px 6px 12px;
+	padding: 6px 8px 6px 10px;
 	cursor: pointer;
 	display: inline-flex;
 	align-items: center;
-	gap: 7px;
+	gap: 6px;
 	transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+	white-space: nowrap;
+}
+
+.sr-dd-value {
+	max-width: 112px;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
@@ -372,11 +382,87 @@ export const STEAM_ROULETTE_CSS = `
 	min-width: 274px;
 }
 
-.sr-dd-menu--scroll {
-	max-height: 276px;
+.sr-dd-menu--genres {
+	min-width: 238px;
+	padding: 0;
+	overflow: hidden;
+}
+
+.sr-dd-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 7px 10px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+	background: #141a23;
+}
+
+.sr-dd-selected-hint {
+	font-size: 11.5px;
+	color: #9aa4b0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sr-dd-clear-btn {
+	appearance: none;
+	border: none;
+	background: transparent;
+	color: #66c0f4;
+	font-family: inherit;
+	font-size: 11.5px;
+	font-weight: 500;
+	padding: 2px 4px;
+	cursor: pointer;
+	transition: color 120ms ease;
+}
+
+.sr-dd-clear-btn:hover {
+	color: #ffffff;
+}
+
+.sr-dd-scroll {
+	max-height: 256px;
 	overflow-y: auto;
+	padding: 4px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
 	scrollbar-width: thin;
 	scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.sr-dd-item-left {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.sr-dd-box {
+	width: 14px;
+	height: 14px;
+	border-radius: 2px;
+	border: 1px solid rgba(255, 255, 255, 0.24);
+	background: #10151d;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.sr-dd-box--checked {
+	background: #1a9fff;
+	border-color: #1a9fff;
+	color: #ffffff;
+}
+
+.sr-dd-box-check {
+	width: 11px;
+	height: 11px;
 }
 
 .sr-dd-item--zero {
@@ -390,14 +476,15 @@ export const STEAM_ROULETTE_CSS = `
 	border-radius: 2px;
 	color: #aeb8c4;
 	font-family: inherit;
-	font-size: 12.5px;
+	font-size: 12px;
 	font-weight: 500;
-	padding: 6px 11px;
+	padding: 6px 9px;
 	cursor: pointer;
 	display: inline-flex;
 	align-items: center;
-	gap: 7px;
+	gap: 6px;
 	white-space: nowrap;
+	flex-shrink: 0;
 	transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
 }
 
@@ -507,9 +594,11 @@ export const STEAM_ROULETTE_CSS = `
 .sr-pool-meta {
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 	font-size: 12px;
 	color: #7c8794;
+	flex-shrink: 0;
+	white-space: nowrap;
 }
 
 .sr-meta-pill {
@@ -518,9 +607,13 @@ export const STEAM_ROULETTE_CSS = `
 	background: rgba(26, 159, 255, 0.1);
 	color: #8ad3ff;
 	border-radius: 2px;
-	padding: 3px 8px;
+	padding: 4px 8px;
 	font-family: inherit;
 	font-size: 11.5px;
+	white-space: nowrap;
+	max-width: 128px;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	cursor: pointer;
 	transition: background-color 120ms ease, color 120ms ease;
 }
@@ -536,10 +629,12 @@ export const STEAM_ROULETTE_CSS = `
 	background: rgba(255, 255, 255, 0.05);
 	color: #9aa4b0;
 	border-radius: 2px;
-	padding: 3px 9px;
+	padding: 4px 8px;
 	font-family: inherit;
 	font-size: 11.5px;
 	font-weight: 500;
+	white-space: nowrap;
+	flex-shrink: 0;
 	cursor: pointer;
 	transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
@@ -1173,6 +1268,68 @@ export const STEAM_ROULETTE_CSS = `
 .sr-sm-toggle--on::after {
 	transform: translateX(22px);
 	background: #ffffff;
+}
+
+.sr-hotkey-controls {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.sr-hotkey-btn {
+	appearance: none;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 2px;
+	background: #10151d;
+	color: #e5e9ee;
+	font-family: Consolas, "Segoe UI", monospace;
+	font-size: 12px;
+	font-weight: 600;
+	padding: 5px 11px;
+	min-width: 108px;
+	cursor: pointer;
+	text-align: center;
+	transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.sr-hotkey-btn:hover {
+	background: #1c2432;
+	border-color: rgba(102, 192, 244, 0.45);
+	color: #ffffff;
+}
+
+.sr-hotkey-btn--recording {
+	background: rgba(26, 159, 255, 0.22);
+	border-color: #1a9fff;
+	color: #9ed8ff;
+	box-shadow: 0 0 0 1px rgba(26, 159, 255, 0.35);
+}
+
+.sr-hotkey-reset {
+	appearance: none;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 2px;
+	background: rgba(255, 255, 255, 0.05);
+	color: #9aa4b0;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.sr-hotkey-reset:hover {
+	background: rgba(255, 255, 255, 0.14);
+	color: #ffffff;
+}
+
+.sr-hotkey-reset svg {
+	width: 13px;
+	height: 13px;
 }
 `;
 

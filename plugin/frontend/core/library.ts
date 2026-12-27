@@ -1,7 +1,7 @@
 import type {
 	FilterMode,
 	GameEntry,
-	GenreFilter,
+	GenreId,
 	LibrarySnapshot,
 	ReviewTier,
 	RouletteSettings,
@@ -12,7 +12,7 @@ export const STORE_TAG_FREE_TO_PLAY = 113;
 export const UNDER_2H_MINUTES = 120;
 
 // Official Valve Steam Store Tag IDs (verified via store.steampowered.com/tagdata/populartags/english)
-export const GENRE_TAG_IDS: Partial<Record<GenreFilter, number>> = {
+export const GENRE_TAG_IDS: Partial<Record<GenreId, number>> = {
 	action: 19,
 	adventure: 21,
 	rpg: 122,
@@ -28,8 +28,7 @@ export const GENRE_TAG_IDS: Partial<Record<GenreFilter, number>> = {
 	open_world: 1695,
 };
 
-export const GENRE_FILTERS: readonly GenreFilter[] = [
-	'any',
+export const GENRE_IDS: readonly GenreId[] = [
 	'action',
 	'adventure',
 	'rpg',
@@ -72,15 +71,22 @@ export function meetsReviewTier(game: Pick<GameEntry, 'reviewScore'>, tier: Revi
 	}
 }
 
-export function matchesGenreFilter(
+export function matchesSingleGenre(
 	game: Pick<GameEntry, 'storeTags' | 'hasControllerSupport'>,
-	genre: GenreFilter,
+	genre: GenreId,
 ): boolean {
-	if (genre === 'any') return true;
 	if (genre === 'controller') return Boolean(game.hasControllerSupport);
 	const tagId = GENRE_TAG_IDS[genre];
 	if (tagId === undefined) return true;
 	return Array.isArray(game.storeTags) && game.storeTags.includes(tagId);
+}
+
+export function matchesGenres(
+	game: Pick<GameEntry, 'storeTags' | 'hasControllerSupport'>,
+	genres: readonly GenreId[],
+): boolean {
+	if (!genres || genres.length === 0) return true;
+	return genres.some((g) => matchesSingleGenre(game, g));
 }
 
 export type EligibilityOptions = Pick<
@@ -88,7 +94,7 @@ export type EligibilityOptions = Pick<
 	'includeFamilySharing' | 'includeHidden' | 'hideFreeToPlay'
 > & {
 	minReviewTier?: ReviewTier;
-	genre?: GenreFilter;
+	genres?: readonly GenreId[];
 	installedOnly?: boolean;
 	excludedAppIds?: readonly number[];
 	collectionAppIds?: ReadonlySet<number> | null;
@@ -132,8 +138,10 @@ export function isEligibleGame(
 	// Optional Steam review quality filter (separates well-reviewed games from giveaway shovelware)
 	if (opts.minReviewTier && !meetsReviewTier(game, opts.minReviewTier)) return false;
 
-	// Optional genre / mood tag filter
-	if (opts.genre && !matchesGenreFilter(game, opts.genre)) return false;
+	// Optional multi-genre / mood tag filter
+	if (opts.genres && opts.genres.length > 0 && !matchesGenres(game, opts.genres)) {
+		return false;
+	}
 
 	return true;
 }
@@ -160,20 +168,20 @@ export function computeGenreCounts(
 		excludedAppIds?: readonly number[];
 	},
 	collectionAppIds?: ReadonlySet<number> | null,
-): Record<GenreFilter, number> {
-	// Evaluate pool across all active filters EXCEPT genre itself so the dropdown shows real counts
+): Record<GenreId, number> {
+	// Evaluate pool across all active filters EXCEPT genres themselves
 	const baseSnap = computeLibrarySnapshot(
 		allApps,
-		{ ...settings, genre: 'any' },
+		{ ...settings, genres: [] },
 		collectionAppIds,
 	);
-	const counts = {} as Record<GenreFilter, number>;
-	for (const g of GENRE_FILTERS) {
-		counts[g] = g === 'any' ? baseSnap.pool.length : 0;
+	const counts = {} as Record<GenreId, number>;
+	for (const g of GENRE_IDS) {
+		counts[g] = 0;
 	}
 	for (const game of baseSnap.pool) {
 		if (game.hasControllerSupport) counts.controller += 1;
-		for (const g of GENRE_FILTERS) {
+		for (const g of GENRE_IDS) {
 			const tagId = GENRE_TAG_IDS[g];
 			if (tagId !== undefined && game.storeTags.includes(tagId)) {
 				counts[g] += 1;
@@ -190,7 +198,7 @@ export function computeLibrarySnapshot(
 		'filter' | 'includeFamilySharing' | 'includeHidden' | 'hideFreeToPlay'
 	> & {
 		minReviewTier?: ReviewTier;
-		genre?: GenreFilter;
+		genres?: readonly GenreId[];
 		installedOnly?: boolean;
 		excludedAppIds?: readonly number[];
 	},
@@ -206,7 +214,7 @@ export function computeLibrarySnapshot(
 		includeHidden: settings.includeHidden,
 		hideFreeToPlay: settings.hideFreeToPlay,
 		minReviewTier: settings.minReviewTier ?? 'any',
-		genre: settings.genre ?? 'any',
+		genres: settings.genres ?? [],
 		installedOnly: Boolean(settings.installedOnly),
 		collectionAppIds: collectionAppIds ?? null,
 	};

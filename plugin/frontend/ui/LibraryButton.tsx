@@ -1,5 +1,6 @@
 import { findClassModule } from 'millennium';
 import { useEffect, useState } from 'react';
+import { formatHotkeyLabel, matchesHotkeyEvent } from '../core/hotkey.ts';
 import { getStrings, resolveLanguage } from '../core/i18n.ts';
 import { getSettings, subscribeSettings } from '../core/settings.ts';
 import { getSteamLanguage, mountReactIntoHost, type ReactRoot } from '../core/steam.ts';
@@ -15,6 +16,11 @@ const SETTINGS_MODAL_HOST_ID = 'steam-roulette-settings-modal-root';
 
 let activeMainWindowOpener: (() => void) | null = null;
 let activeMainSettingsOpener: (() => void) | null = null;
+let hotkeyRecordingSuspended = false;
+
+export function setHotkeyRecordingSuspended(suspended: boolean): void {
+	hotkeyRecordingSuspended = suspended;
+}
 
 export function openRouletteInMainWindow(): void {
 	activeMainWindowOpener?.();
@@ -53,7 +59,9 @@ function LibraryTriggerButton({ compact, onClick }: { compact: boolean; onClick:
 	const lang = resolveLanguage(settings.language, steamLang);
 	const s = getStrings(lang);
 
-	const tooltip = settings.hotkeyEnabled ? s.buttonTooltip : s.pluginTitle;
+	const tooltip = settings.hotkeyEnabled
+		? `${s.pluginTitle} (${formatHotkeyLabel(settings.hotkey)})`
+		: s.pluginTitle;
 
 	return (
 		<button
@@ -215,13 +223,12 @@ export function attachToLibraryWindow(doc: Document): () => void {
 		scanAndMount();
 	});
 
-	// Global Steam desktop hotkey: Ctrl+Alt+R
-	// Uses Ctrl+Alt (no Windows WM_SYSCHAR ding, no RU/EN layout switch, no Chromium reload)
-	// and physical key code so RU and EN keyboard layouts work identically.
+	// Global Steam desktop hotkey (customizable in settings, matches physical key code on RU/EN layouts)
 	const onGlobalKeyDown = (ev: KeyboardEvent) => {
-		if (!getSettings().hotkeyEnabled) return;
-		if (ev.repeat || !ev.ctrlKey || !ev.altKey || ev.metaKey || ev.shiftKey) return;
-		if (ev.code !== 'KeyR') return;
+		if (hotkeyRecordingSuspended) return;
+		const cur = getSettings();
+		if (!cur.hotkeyEnabled || ev.repeat) return;
+		if (!matchesHotkeyEvent(ev, cur.hotkey)) return;
 		const target = ev.target as HTMLElement | null;
 		const tag = target?.tagName;
 		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {

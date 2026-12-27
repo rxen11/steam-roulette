@@ -7,7 +7,7 @@ import {
 	filterGamesByMode,
 	isEligibleGame,
 	isNeverLaunched,
-	matchesGenreFilter,
+	matchesGenres,
 	meetsReviewTier,
 } from '../frontend/core/library.ts';
 import type { GameEntry } from '../frontend/core/types.ts';
@@ -196,18 +196,20 @@ describe('library filtering and stats', () => {
 		);
 	});
 
-	it('filters by installedOnly, verified Steam genre tags, and controller support', () => {
+	it('filters by installedOnly, multi-select Steam genre tags, and controller support', () => {
 		const apps: GameEntry[] = [
 			makeGame({ appid: 101, installed: true, storeTags: [19, 1774], hasControllerSupport: true }), // Action + Shooter + Controller
 			makeGame({ appid: 102, installed: false, storeTags: [122, 492], hasControllerSupport: false }), // RPG + Indie
 			makeGame({ appid: 103, installed: true, storeTags: [1667, 1685], hasControllerSupport: false }), // Horror + Co-op
 			makeGame({ appid: 104, installed: true, minutesPlayed: 300, lastPlayed: 1700000000, storeTags: [19] }), // Action, played 5h
+			makeGame({ appid: 105, installed: false, storeTags: [19, 122], hasControllerSupport: true }), // Action + RPG + Controller
 		];
 
-		assert.equal(matchesGenreFilter(apps[0], 'shooter'), true);
-		assert.equal(matchesGenreFilter(apps[0], 'rpg'), false);
-		assert.equal(matchesGenreFilter(apps[0], 'controller'), true);
-		assert.equal(matchesGenreFilter(apps[1], 'controller'), false);
+		assert.equal(matchesGenres(apps[0], ['shooter']), true);
+		assert.equal(matchesGenres(apps[0], ['rpg']), false);
+		assert.equal(matchesGenres(apps[0], ['controller']), true);
+		assert.equal(matchesGenres(apps[1], ['controller']), false);
+		assert.equal(matchesGenres(apps[0], ['action', 'rpg']), true);
 
 		const installedSnap = computeLibrarySnapshot(apps, {
 			filter: 'unplayed',
@@ -218,23 +220,15 @@ describe('library filtering and stats', () => {
 		});
 		assert.deepEqual(installedSnap.pool.map((g) => g.appid), [101, 103]);
 
-		const horrorSnap = computeLibrarySnapshot(apps, {
+		// Multi-select genres: Horror + RPG -> 102, 103, 105
+		const multiSnap = computeLibrarySnapshot(apps, {
 			filter: 'unplayed',
 			includeFamilySharing: false,
 			includeHidden: false,
 			hideFreeToPlay: false,
-			genre: 'horror',
+			genres: ['horror', 'rpg'],
 		});
-		assert.deepEqual(horrorSnap.pool.map((g) => g.appid), [103]);
-
-		const controllerSnap = computeLibrarySnapshot(apps, {
-			filter: 'all',
-			includeFamilySharing: false,
-			includeHidden: false,
-			hideFreeToPlay: false,
-			genre: 'controller',
-		});
-		assert.deepEqual(controllerSnap.pool.map((g) => g.appid), [101]);
+		assert.deepEqual(multiSnap.pool.map((g) => g.appid), [102, 103, 105]);
 
 		const counts = computeGenreCounts(apps, {
 			filter: 'unplayed',
@@ -243,7 +237,6 @@ describe('library filtering and stats', () => {
 			hideFreeToPlay: false,
 			installedOnly: true,
 		});
-		assert.equal(counts.any, 2);
 		assert.equal(counts.action, 1);
 		assert.equal(counts.shooter, 1);
 		assert.equal(counts.horror, 1);

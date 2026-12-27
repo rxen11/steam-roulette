@@ -1,9 +1,16 @@
 import { DialogButton, Field, Toggle } from 'millennium';
 import { useEffect, useState } from 'react';
+import {
+	DEFAULT_HOTKEY,
+	captureHotkeyFromEvent,
+	formatHotkeyLabel,
+	isModifierCode,
+} from '../core/hotkey.ts';
 import { getReviewTierLabel, getStrings, resolveLanguage } from '../core/i18n.ts';
 import { clearExcludedAppIds, getSettings, subscribeSettings, updateSetting } from '../core/settings.ts';
 import { getSteamLanguage } from '../core/steam.ts';
 import type { LanguagePref, ReviewTier, RouletteSettings } from '../core/types.ts';
+import { setHotkeyRecordingSuspended } from './LibraryButton.tsx';
 
 const LANG_ORDER: LanguagePref[] = ['auto', 'ru', 'en'];
 const REVIEW_ORDER: ReviewTier[] = ['any', 'positive', 'very_positive'];
@@ -11,12 +18,40 @@ const REVIEW_ORDER: ReviewTier[] = ['any', 'positive', 'very_positive'];
 export function SettingsPanel() {
 	const [settings, setSettings] = useState<RouletteSettings>(() => getSettings());
 	const [steamLang, setSteamLang] = useState<string>('english');
+	const [recordingHotkey, setRecordingHotkey] = useState(false);
 
 	useEffect(() => {
 		const unsub = subscribeSettings(setSettings);
 		void getSteamLanguage().then(setSteamLang);
 		return unsub;
 	}, []);
+
+	useEffect(() => {
+		setHotkeyRecordingSuspended(recordingHotkey);
+		if (!recordingHotkey) return;
+		const onKeyDown = (ev: KeyboardEvent) => {
+			ev.preventDefault();
+			ev.stopPropagation();
+			if (ev.key === 'Escape') {
+				setRecordingHotkey(false);
+				return;
+			}
+			if (isModifierCode(ev.code)) return;
+			const captured = captureHotkeyFromEvent(ev);
+			if (captured) {
+				updateSetting('hotkey', captured);
+				if (!getSettings().hotkeyEnabled) {
+					updateSetting('hotkeyEnabled', true);
+				}
+				setRecordingHotkey(false);
+			}
+		};
+		window.addEventListener('keydown', onKeyDown, true);
+		return () => {
+			setHotkeyRecordingSuspended(false);
+			window.removeEventListener('keydown', onKeyDown, true);
+		};
+	}, [recordingHotkey]);
 
 	const lang = resolveLanguage(settings.language, steamLang);
 	const s = getStrings(lang);
@@ -44,10 +79,29 @@ export function SettingsPanel() {
 			</Field>
 
 			<Field label={s.settingHotkeyLabel} description={s.settingHotkeyDesc} bottomSeparator="standard">
-				<Toggle
-					value={settings.hotkeyEnabled}
-					onChange={(val) => updateSetting('hotkeyEnabled', Boolean(val))}
-				/>
+				<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+					<DialogButton
+						onClick={() => setRecordingHotkey((v) => !v)}
+						style={{ minWidth: '124px' }}
+					>
+						{recordingHotkey ? s.settingHotkeyPressPrompt : formatHotkeyLabel(settings.hotkey)}
+					</DialogButton>
+					{settings.hotkey !== DEFAULT_HOTKEY && !recordingHotkey && (
+						<DialogButton
+							onClick={() => updateSetting('hotkey', DEFAULT_HOTKEY)}
+							style={{ minWidth: '64px' }}
+						>
+							{s.excludedReset}
+						</DialogButton>
+					)}
+					<Toggle
+						value={settings.hotkeyEnabled}
+						onChange={(val) => {
+							setRecordingHotkey(false);
+							updateSetting('hotkeyEnabled', Boolean(val));
+						}}
+					/>
+				</div>
 			</Field>
 
 			<Field

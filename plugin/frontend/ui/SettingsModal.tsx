@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
+import {
+	DEFAULT_HOTKEY,
+	captureHotkeyFromEvent,
+	formatHotkeyLabel,
+	isModifierCode,
+} from '../core/hotkey.ts';
 import { getReviewTierLabel, getStrings, resolveLanguage } from '../core/i18n.ts';
 import { clearExcludedAppIds, getSettings, subscribeSettings, updateSetting } from '../core/settings.ts';
 import { getSteamLanguage } from '../core/steam.ts';
 import type { LanguagePref, ReviewTier, RouletteSettings } from '../core/types.ts';
-import { CloseIcon, RouletteIcon } from './icons.tsx';
+import { CloseIcon, RefreshIcon, RouletteIcon } from './icons.tsx';
+import { setHotkeyRecordingSuspended } from './LibraryButton.tsx';
 
 interface SettingsModalProps {
 	ownerWindow: Window;
@@ -29,6 +36,7 @@ function ModalToggle({ checked, onChange }: { checked: boolean; onChange: (val: 
 export function SettingsModal({ ownerWindow, onClose, onOpenRoulette }: SettingsModalProps) {
 	const [settings, setSettings] = useState<RouletteSettings>(() => getSettings());
 	const [steamLang, setSteamLang] = useState<string>('english');
+	const [recordingHotkey, setRecordingHotkey] = useState(false);
 
 	useEffect(() => {
 		const unsub = subscribeSettings(setSettings);
@@ -37,7 +45,30 @@ export function SettingsModal({ ownerWindow, onClose, onOpenRoulette }: Settings
 	}, []);
 
 	useEffect(() => {
+		setHotkeyRecordingSuspended(recordingHotkey);
+		return () => setHotkeyRecordingSuspended(false);
+	}, [recordingHotkey]);
+
+	useEffect(() => {
 		const onKeyDown = (ev: KeyboardEvent) => {
+			if (recordingHotkey) {
+				ev.preventDefault();
+				ev.stopPropagation();
+				if (ev.key === 'Escape') {
+					setRecordingHotkey(false);
+					return;
+				}
+				if (isModifierCode(ev.code)) return;
+				const captured = captureHotkeyFromEvent(ev);
+				if (captured) {
+					updateSetting('hotkey', captured);
+					if (!getSettings().hotkeyEnabled) {
+						updateSetting('hotkeyEnabled', true);
+					}
+					setRecordingHotkey(false);
+				}
+				return;
+			}
 			if (ev.key === 'Escape') {
 				ev.preventDefault();
 				ev.stopPropagation();
@@ -46,7 +77,7 @@ export function SettingsModal({ ownerWindow, onClose, onOpenRoulette }: Settings
 		};
 		ownerWindow.addEventListener('keydown', onKeyDown, true);
 		return () => ownerWindow.removeEventListener('keydown', onKeyDown, true);
-	}, [onClose, ownerWindow]);
+	}, [onClose, ownerWindow, recordingHotkey]);
 
 	const lang = resolveLanguage(settings.language, steamLang);
 	const s = getStrings(lang);
@@ -109,10 +140,34 @@ export function SettingsModal({ ownerWindow, onClose, onOpenRoulette }: Settings
 							<div className="sr-sm-label">{s.settingHotkeyLabel}</div>
 							<div className="sr-sm-desc">{s.settingHotkeyDesc}</div>
 						</div>
-						<ModalToggle
-							checked={settings.hotkeyEnabled}
-							onChange={(val) => updateSetting('hotkeyEnabled', val)}
-						/>
+						<div className="sr-hotkey-controls">
+							<button
+								type="button"
+								className={`sr-hotkey-btn ${recordingHotkey ? 'sr-hotkey-btn--recording' : ''}`}
+								title={s.settingHotkeyChangeTooltip}
+								onClick={() => setRecordingHotkey((v) => !v)}
+							>
+								{recordingHotkey ? s.settingHotkeyPressPrompt : formatHotkeyLabel(settings.hotkey)}
+							</button>
+							{settings.hotkey !== DEFAULT_HOTKEY && !recordingHotkey && (
+								<button
+									type="button"
+									className="sr-hotkey-reset"
+									title={s.settingHotkeyResetTooltip}
+									aria-label={s.settingHotkeyResetTooltip}
+									onClick={() => updateSetting('hotkey', DEFAULT_HOTKEY)}
+								>
+									<RefreshIcon />
+								</button>
+							)}
+							<ModalToggle
+								checked={settings.hotkeyEnabled}
+								onChange={(val) => {
+									setRecordingHotkey(false);
+									updateSetting('hotkeyEnabled', val);
+								}}
+							/>
+						</div>
 					</div>
 
 					<div className="sr-sm-row">

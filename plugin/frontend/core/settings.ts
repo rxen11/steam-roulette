@@ -2,21 +2,22 @@ import { pluginConfig, subscribePluginConfig } from 'millennium';
 import {
 	DEFAULT_SETTINGS,
 	type FilterMode,
-	type GenreFilter,
+	type GenreId,
 	type LanguagePref,
 	type ReviewTier,
 	type RouletteSettings,
 } from './types.ts';
-import { GENRE_FILTERS } from './library.ts';
+import { GENRE_IDS } from './library.ts';
+import { sanitizeHotkey } from './hotkey.ts';
 
 const VALID_FILTERS = new Set<FilterMode>(['unplayed', 'under2h', 'all']);
 const VALID_REVIEWS = new Set<ReviewTier>(['any', 'positive', 'very_positive']);
-const VALID_GENRES = new Set<GenreFilter>(GENRE_FILTERS);
+const VALID_GENRES = new Set<GenreId>(GENRE_IDS);
 const VALID_LANGS = new Set<LanguagePref>(['auto', 'ru', 'en']);
 
 type Listener = (settings: RouletteSettings) => void;
 
-let current: RouletteSettings = { ...DEFAULT_SETTINGS };
+let current: RouletteSettings = { ...DEFAULT_SETTINGS, genres: [], excludedAppIds: [] };
 const listeners = new Set<Listener>();
 let initialized = false;
 let unsubscribeMillennium: (() => void) | null = null;
@@ -47,18 +48,48 @@ export function serializeExcludedAppIds(ids: readonly number[]): string {
 	return ids.filter((n) => Number.isInteger(n) && n > 0).join(',');
 }
 
+export function parseGenres(raw: unknown, legacySingle?: unknown): GenreId[] {
+	const out: GenreId[] = [];
+	const seen = new Set<GenreId>();
+	const push = (val: unknown) => {
+		if (typeof val !== 'string') return;
+		const trimmed = val.trim() as GenreId;
+		if (VALID_GENRES.has(trimmed) && !seen.has(trimmed)) {
+			seen.add(trimmed);
+			out.push(trimmed);
+		}
+	};
+
+	if (Array.isArray(raw)) {
+		for (const item of raw) push(item);
+	} else if (typeof raw === 'string') {
+		for (const part of raw.split(',')) push(part);
+	} else if (raw === undefined && typeof legacySingle === 'string' && legacySingle !== 'any') {
+		// Smoothly migrate v1.1.x single-genre setting on first load
+		push(legacySingle);
+	}
+	return out;
+}
+
+export function serializeGenres(genres: readonly GenreId[]): string {
+	return genres.filter((g) => VALID_GENRES.has(g)).join(',');
+}
+
 function sanitize(raw: Partial<Record<string, unknown>> | null | undefined): RouletteSettings {
-	if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS, excludedAppIds: [] };
+	if (!raw || typeof raw !== 'object') {
+		return { ...DEFAULT_SETTINGS, genres: [], excludedAppIds: [] };
+	}
 	return {
 		filter: VALID_FILTERS.has(raw.filter as FilterMode) ? (raw.filter as FilterMode) : DEFAULT_SETTINGS.filter,
 		minReviewTier: VALID_REVIEWS.has(raw.minReviewTier as ReviewTier)
 			? (raw.minReviewTier as ReviewTier)
 			: DEFAULT_SETTINGS.minReviewTier,
-		genre: VALID_GENRES.has(raw.genre as GenreFilter) ? (raw.genre as GenreFilter) : DEFAULT_SETTINGS.genre,
+		genres: parseGenres(raw.genres, raw.genre),
 		installedOnly:
 			typeof raw.installedOnly === 'boolean' ? raw.installedOnly : DEFAULT_SETTINGS.installedOnly,
 		hotkeyEnabled:
 			typeof raw.hotkeyEnabled === 'boolean' ? raw.hotkeyEnabled : DEFAULT_SETTINGS.hotkeyEnabled,
+		hotkey: sanitizeHotkey(raw.hotkey),
 		lastWinnerAppId:
 			Number.isInteger(Number(raw.lastWinnerAppId)) && Number(raw.lastWinnerAppId) > 0
 				? Number(raw.lastWinnerAppId)
@@ -82,7 +113,11 @@ function sanitize(raw: Partial<Record<string, unknown>> | null | undefined): Rou
 }
 
 function emit(): void {
-	const snapshot: RouletteSettings = { ...current, excludedAppIds: [...current.excludedAppIds] };
+	const snapshot: RouletteSettings = {
+		...current,
+		genres: [...current.genres],
+		excludedAppIds: [...current.excludedAppIds],
+	};
 	for (const listener of listeners) {
 		try {
 			listener(snapshot);
@@ -93,7 +128,11 @@ function emit(): void {
 }
 
 export function getSettings(): RouletteSettings {
-	return { ...current, excludedAppIds: [...current.excludedAppIds] };
+	return {
+		...current,
+		genres: [...current.genres],
+		excludedAppIds: [...current.excludedAppIds],
+	};
 }
 
 export function subscribeSettings(listener: Listener): () => void {
@@ -139,11 +178,36 @@ export function updateSetting<K extends keyof RouletteSettings>(key: K, value: R
 		return;
 	}
 
+	if (key === 'genres') {
+		const nextGenres = parseGenres(value);
+		const serialized = serializeGenres(nextGenres);
+		if (serializeGenres(current.genres) === serialized) return;
+		current = { ...current, genres: nextGenres };
+		emit();
+		void pluginConfig.set('genres', serialized).catch(() => {});
+		return;
+	}
+
+	if (key === 'hotkey') {
+		const nextHotkey = sanitizeHotkey(value);
+		if (current.hotkey === nextHotkey) return;
+		current = { ...current, hotkey: nextHotkey };
+		emit();
+		void pluginConfig.set('hotkey', nextHotkey).catch(() => {});
+		return;
+	}
+
 	if (current[key] === value) return;
 	current = { ...current, [key]: value };
 	emit();
 	// Starlight's compiler injects the plugin ID as arg 1 at build time, turning (key, value) into (pluginId, key, value).
 	void pluginConfig.set(key, value as unknown as string).catch(() => {});
+}
+
+export function toggleGenre(genre: GenreId): void {
+	const exists = current.genres.includes(genre);
+	const next = exists ? current.genres.filter((g) => g !== genre) : [...current.genres, genre];
+	updateSetting('genres', next);
 }
 
 export function excludeAppId(appid: number): void {
@@ -159,7 +223,7 @@ export function clearExcludedAppIds(): void {
 
 export function resetActiveFilters(): void {
 	updateSetting('filter', DEFAULT_SETTINGS.filter);
-	updateSetting('genre', DEFAULT_SETTINGS.genre);
+	updateSetting('genres', []);
 	updateSetting('minReviewTier', DEFAULT_SETTINGS.minReviewTier);
 	updateSetting('installedOnly', DEFAULT_SETTINGS.installedOnly);
 	updateSetting('collectionId', DEFAULT_SETTINGS.collectionId);

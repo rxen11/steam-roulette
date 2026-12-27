@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { getGenreLabel, getStrings, pluralRuGames, resolveLanguage } from '../frontend/core/i18n.ts';
+import {
+	formatSelectedGenres,
+	getGenreLabel,
+	getStrings,
+	pluralRuGames,
+	resolveLanguage,
+} from '../frontend/core/i18n.ts';
 
 describe('i18n localization', () => {
 	it('resolves language from preference and Steam client language', () => {
@@ -53,9 +59,12 @@ describe('i18n localization', () => {
 		const ru = getStrings('ru');
 		const en = getStrings('en');
 
-		assert.equal(getGenreLabel('any', ru), 'Любой');
+		assert.equal(formatSelectedGenres([], ru), 'Любой');
+		assert.equal(formatSelectedGenres(['horror'], ru), 'Хоррор');
+		assert.equal(formatSelectedGenres(['action', 'rpg', 'coop'], ru), 'Экшен +2');
 		assert.equal(getGenreLabel('horror', ru), 'Хоррор');
 		assert.equal(getGenreLabel('controller', en), 'Controller');
+		assert.equal(formatSelectedGenres(['rpg', 'controller'], en), 'RPG +1');
 		assert.equal(ru.libraryButton, 'Библиотека');
 		assert.equal(en.libraryButton, 'Library');
 		assert.equal(ru.installedOnlyToggle, 'Установленные');

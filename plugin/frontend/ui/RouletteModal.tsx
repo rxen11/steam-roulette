@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+	formatSelectedGenres,
 	getFilterLabel,
 	getGenreLabel,
 	getReviewTierLabel,
 	getStrings,
 	resolveLanguage,
 } from '../core/i18n.ts';
-import { GENRE_FILTERS, computeGenreCounts, computeLibrarySnapshot } from '../core/library.ts';
+import { GENRE_IDS, computeGenreCounts, computeLibrarySnapshot } from '../core/library.ts';
 import {
 	SPIN_DURATION_MS,
 	SPIN_EASING_CSS,
@@ -25,6 +26,7 @@ import {
 	getSettings,
 	resetActiveFilters,
 	subscribeSettings,
+	toggleGenre,
 	updateSetting,
 } from '../core/settings.ts';
 import { RouletteSound } from '../core/sound.ts';
@@ -39,7 +41,7 @@ import {
 import type {
 	FilterMode,
 	GameEntry,
-	GenreFilter,
+	GenreId,
 	ReviewTier,
 	RouletteSettings,
 	SteamUserCollection,
@@ -443,10 +445,15 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 		resetToIdle(true);
 	};
 
-	const handleGenreChange = (genre: GenreFilter) => {
-		setOpenMenu(null);
-		if (phase === 'spinning' || settings.genre === genre) return;
-		updateSetting('genre', genre);
+	const handleToggleGenre = (genre: GenreId) => {
+		if (phase === 'spinning') return;
+		toggleGenre(genre);
+		resetToIdle(true);
+	};
+
+	const handleClearGenres = () => {
+		if (phase === 'spinning' || settings.genres.length === 0) return;
+		updateSetting('genres', []);
 		resetToIdle(true);
 	};
 
@@ -499,7 +506,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 
 	const activeFilterCount =
 		(settings.filter !== 'unplayed' ? 1 : 0) +
-		(settings.genre !== 'any' ? 1 : 0) +
+		(settings.genres.length > 0 ? 1 : 0) +
 		(settings.minReviewTier !== 'any' ? 1 : 0) +
 		(settings.installedOnly ? 1 : 0) +
 		(activeCollection ? 1 : 0) +
@@ -507,7 +514,7 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 		(settings.includeFamilySharing ? 1 : 0) +
 		(settings.includeHidden ? 1 : 0);
 	const showResetFiltersBtn =
-		settings.genre !== 'any' ||
+		settings.genres.length > 0 ||
 		settings.minReviewTier !== 'any' ||
 		settings.installedOnly ||
 		Boolean(activeCollection) ||
@@ -643,37 +650,56 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 							<button
 								type="button"
 								disabled={phase === 'spinning'}
-								className={`sr-dd-trigger ${openMenu === 'genre' ? 'sr-dd-trigger--open' : ''} ${settings.genre !== 'any' ? 'sr-dd-trigger--accent' : ''}`}
+								className={`sr-dd-trigger ${openMenu === 'genre' ? 'sr-dd-trigger--open' : ''} ${settings.genres.length > 0 ? 'sr-dd-trigger--accent' : ''}`}
 								aria-expanded={openMenu === 'genre'}
 								onClick={() => setOpenMenu((m) => (m === 'genre' ? null : 'genre'))}
 							>
 								<span className="sr-dd-prefix">{s.genreLabel}:</span>
-								<span>{getGenreLabel(settings.genre, s)}</span>
+								<span className="sr-dd-value">{formatSelectedGenres(settings.genres, s)}</span>
 								<ChevronDownIcon className="sr-dd-chevron" />
 							</button>
 
 							{openMenu === 'genre' && (
-								<div className="sr-dd-menu sr-dd-menu--scroll" role="menu">
-									{GENRE_FILTERS.map((genre) => {
-										const active = settings.genre === genre;
-										const count = genreCounts[genre] ?? 0;
-										return (
+								<div className="sr-dd-menu sr-dd-menu--genres" role="menu">
+									{settings.genres.length > 0 && (
+										<div className="sr-dd-header">
+											<span className="sr-dd-selected-hint">
+												{formatSelectedGenres(settings.genres, s)}
+											</span>
 											<button
-												key={genre}
 												type="button"
-												role="menuitemradio"
-												aria-checked={active}
-												className={`sr-dd-item ${active ? 'sr-dd-item--active' : ''} ${count === 0 && !active ? 'sr-dd-item--zero' : ''}`}
-												onClick={() => handleGenreChange(genre)}
+												className="sr-dd-clear-btn"
+												onClick={handleClearGenres}
 											>
-												<span className="sr-dd-item-title">{getGenreLabel(genre, s)}</span>
-												<span className="sr-dd-item-right">
-													<span className="sr-dd-count">{count}</span>
-													{active && <CheckIcon className="sr-dd-check" />}
-												</span>
+												{s.genreClear}
 											</button>
-										);
-									})}
+										</div>
+									)}
+
+									<div className="sr-dd-scroll">
+										{GENRE_IDS.map((genre) => {
+											const active = settings.genres.includes(genre);
+											const count = genreCounts[genre] ?? 0;
+											return (
+												<button
+													key={genre}
+													type="button"
+													role="menuitemcheckbox"
+													aria-checked={active}
+													className={`sr-dd-item ${active ? 'sr-dd-item--active' : ''} ${count === 0 && !active ? 'sr-dd-item--zero' : ''}`}
+													onClick={() => handleToggleGenre(genre)}
+												>
+													<span className="sr-dd-item-left">
+														<span className={`sr-dd-box ${active ? 'sr-dd-box--checked' : ''}`}>
+															{active && <CheckIcon className="sr-dd-box-check" />}
+														</span>
+														<span className="sr-dd-item-title">{getGenreLabel(genre, s)}</span>
+													</span>
+													<span className="sr-dd-count">{count}</span>
+												</button>
+											);
+										})}
+									</div>
 								</div>
 							)}
 						</div>
@@ -881,11 +907,11 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 										{s.resetInstalledFilter}
 									</button>
 								)}
-								{settings.genre !== 'any' && (
+								{settings.genres.length > 0 && (
 									<button
 										type="button"
 										className="sr-btn sr-btn--secondary"
-										onClick={() => handleGenreChange('any')}
+										onClick={handleClearGenres}
 									>
 										{s.resetGenreFilter}
 									</button>

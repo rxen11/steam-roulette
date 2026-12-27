@@ -1,4 +1,4 @@
-import type { FilterMode, GenreFilter, LanguagePref, ResolvedLanguage, ReviewTier } from './types.ts';
+import type { FilterMode, GenreId, LanguagePref, ResolvedLanguage, ReviewTier } from './types.ts';
 
 export interface Strings {
 	pluginTitle: string;
@@ -8,7 +8,9 @@ export interface Strings {
 	filterUnder2h: string;
 	filterAll: string;
 	genreLabel: string;
-	genres: Record<GenreFilter, string>;
+	genreAny: string;
+	genreClear: string;
+	genres: Record<GenreId, string>;
 	installedOnlyToggle: string;
 	installedOnlyTooltip: string;
 	reviewTierLabel: string;
@@ -62,6 +64,9 @@ export interface Strings {
 	settingShowButtonDesc: string;
 	settingHotkeyLabel: string;
 	settingHotkeyDesc: string;
+	settingHotkeyPressPrompt: string;
+	settingHotkeyChangeTooltip: string;
+	settingHotkeyResetTooltip: string;
 	settingInstalledOnlyLabel: string;
 	settingInstalledOnlyDesc: string;
 	settingOpenNowLabel: string;
@@ -166,9 +171,10 @@ const RU: Strings = {
 	filterUnplayed: 'Ни разу',
 	filterUnder2h: '< 2 часов',
 	filterAll: 'Все игры',
-	genreLabel: 'Жанр',
+	genreLabel: 'Жанры',
+	genreAny: 'Любой',
+	genreClear: 'Очистить',
 	genres: {
-		any: 'Любой',
 		action: 'Экшен',
 		adventure: 'Приключения',
 		rpg: 'RPG',
@@ -240,8 +246,11 @@ const RU: Strings = {
 	settingsSubtitle: 'Рулетка по несыгранным играм вашей библиотеки Steam (работает локально, без API-ключей и отправки данных).',
 	settingShowButtonLabel: 'Кнопка в библиотеке Steam',
 	settingShowButtonDesc: 'Показывать иконку рулетки рядом с кнопкой «Коллекции» в шапке библиотеки',
-	settingHotkeyLabel: 'Горячая клавиша (Ctrl+Alt+R)',
-	settingHotkeyDesc: 'Открывать и закрывать Steam Roulette из любого раздела Steam по Ctrl+Alt+R',
+	settingHotkeyLabel: 'Горячая клавиша',
+	settingHotkeyDesc: 'Открывать и закрывать Steam Roulette из любого раздела Steam (нажми на клавишу, чтобы поменять)',
+	settingHotkeyPressPrompt: 'Нажмите клавишу...',
+	settingHotkeyChangeTooltip: 'Нажмите, чтобы задать свою клавишу (например, F8 или Ctrl+Alt+G)',
+	settingHotkeyResetTooltip: 'Сбросить на Ctrl+Alt+R',
 	settingInstalledOnlyLabel: 'Только установленные игры',
 	settingInstalledOnlyDesc: 'Крутить только уже скачанные игры, чтобы запустить без ожидания загрузки',
 	settingOpenNowLabel: 'Запуск рулетки',
@@ -276,9 +285,10 @@ const EN: Strings = {
 	filterUnplayed: 'Never played',
 	filterUnder2h: '< 2 hours',
 	filterAll: 'All games',
-	genreLabel: 'Genre',
+	genreLabel: 'Genres',
+	genreAny: 'Any',
+	genreClear: 'Clear',
 	genres: {
-		any: 'Any',
 		action: 'Action',
 		adventure: 'Adventure',
 		rpg: 'RPG',
@@ -350,8 +360,11 @@ const EN: Strings = {
 	settingsSubtitle: 'Unplayed game roulette for your Steam Library (100% local — no API keys, no servers, no telemetry).',
 	settingShowButtonLabel: 'Library sidebar button',
 	settingShowButtonDesc: 'Show the roulette icon next to Collections in the Steam Library sidebar',
-	settingHotkeyLabel: 'Global hotkey (Ctrl+Alt+R)',
-	settingHotkeyDesc: 'Open or close Steam Roulette from anywhere inside Steam using Ctrl+Alt+R',
+	settingHotkeyLabel: 'Global hotkey',
+	settingHotkeyDesc: 'Open or close Steam Roulette from anywhere inside Steam (click keycap to rebind)',
+	settingHotkeyPressPrompt: 'Press keys...',
+	settingHotkeyChangeTooltip: 'Click to set a custom shortcut (e.g. F8 or Ctrl+Alt+G)',
+	settingHotkeyResetTooltip: 'Reset to Ctrl+Alt+R',
 	settingInstalledOnlyLabel: 'Installed games only',
 	settingInstalledOnlyDesc: 'Roll only games already downloaded on this PC so you can jump in right away',
 	settingOpenNowLabel: 'Launch roulette',
@@ -405,6 +418,13 @@ export function getReviewTierLabel(tier: ReviewTier, s: Strings): string {
 	}
 }
 
-export function getGenreLabel(genre: GenreFilter, s: Strings): string {
+export function getGenreLabel(genre: GenreId, s: Strings): string {
 	return s.genres[genre];
+}
+
+export function formatSelectedGenres(genres: readonly GenreId[], s: Strings): string {
+	if (genres.length === 0) return s.genreAny;
+	const first = s.genres[genres[0]];
+	if (genres.length === 1) return first;
+	return `${first} +${genres.length - 1}`;
 }

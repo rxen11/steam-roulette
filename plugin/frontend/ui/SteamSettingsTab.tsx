@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
+import {
+	DEFAULT_HOTKEY,
+	captureHotkeyFromEvent,
+	formatHotkeyLabel,
+	isModifierCode,
+} from '../core/hotkey.ts';
 import { getReviewTierLabel, getStrings, resolveLanguage } from '../core/i18n.ts';
 import { clearExcludedAppIds, getSettings, subscribeSettings, updateSetting } from '../core/settings.ts';
 import { getSteamLanguage, mountReactIntoHost, type ReactRoot } from '../core/steam.ts';
 import type { LanguagePref, ReviewTier, RouletteSettings } from '../core/types.ts';
-import { RouletteIcon } from './icons.tsx';
-import { openRouletteInMainWindow } from './LibraryButton.tsx';
+import { RefreshIcon, RouletteIcon } from './icons.tsx';
+import { openRouletteInMainWindow, setHotkeyRecordingSuspended } from './LibraryButton.tsx';
 
 const SETTINGS_STYLE_ID = 'steam-roulette-settings-page-styles';
 const TAB_ID = 'steam-roulette-settings-tab';
@@ -174,6 +180,65 @@ const SETTINGS_PAGE_CSS = `
 	background: linear-gradient(90deg, #06bfff 0%, #2d73ff 100%);
 	filter: brightness(1.1);
 }
+
+.sr-sp-hotkey-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.sr-sp-hotkey-btn {
+	appearance: none;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 2px;
+	background: #141820;
+	color: #e5e9ee;
+	font-family: Consolas, "Segoe UI", monospace;
+	font-size: 12.5px;
+	font-weight: 600;
+	padding: 6px 12px;
+	min-width: 112px;
+	cursor: pointer;
+	text-align: center;
+	transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.sr-sp-hotkey-btn:hover {
+	background: #1f2633;
+	border-color: rgba(102, 192, 244, 0.45);
+	color: #ffffff;
+}
+
+.sr-sp-hotkey-btn--recording {
+	background: rgba(26, 159, 255, 0.2);
+	border-color: #1a9fff;
+	color: #9ed8ff;
+}
+
+.sr-sp-hotkey-reset {
+	appearance: none;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 2px;
+	background: rgba(255, 255, 255, 0.05);
+	color: #9aa4b0;
+	width: 28px;
+	height: 28px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+
+.sr-sp-hotkey-reset:hover {
+	background: rgba(255, 255, 255, 0.14);
+	color: #ffffff;
+}
+
+.sr-sp-hotkey-reset svg {
+	width: 13px;
+	height: 13px;
+}
 `;
 
 function injectSettingsPageStyles(doc: Document): void {
@@ -196,15 +261,43 @@ function SteamSettingsToggle({ checked, onChange }: { checked: boolean; onChange
 	);
 }
 
-function SteamSettingsPage() {
+function SteamSettingsPage({ ownerWindow }: { ownerWindow: Window }) {
 	const [settings, setSettings] = useState<RouletteSettings>(() => getSettings());
 	const [steamLang, setSteamLang] = useState<string>('english');
+	const [recordingHotkey, setRecordingHotkey] = useState(false);
 
 	useEffect(() => {
 		const unsub = subscribeSettings(setSettings);
 		void getSteamLanguage().then(setSteamLang);
 		return unsub;
 	}, []);
+
+	useEffect(() => {
+		setHotkeyRecordingSuspended(recordingHotkey);
+		if (!recordingHotkey) return;
+		const onKeyDown = (ev: KeyboardEvent) => {
+			ev.preventDefault();
+			ev.stopPropagation();
+			if (ev.key === 'Escape') {
+				setRecordingHotkey(false);
+				return;
+			}
+			if (isModifierCode(ev.code)) return;
+			const captured = captureHotkeyFromEvent(ev);
+			if (captured) {
+				updateSetting('hotkey', captured);
+				if (!getSettings().hotkeyEnabled) {
+					updateSetting('hotkeyEnabled', true);
+				}
+				setRecordingHotkey(false);
+			}
+		};
+		ownerWindow.addEventListener('keydown', onKeyDown, true);
+		return () => {
+			setHotkeyRecordingSuspended(false);
+			ownerWindow.removeEventListener('keydown', onKeyDown, true);
+		};
+	}, [ownerWindow, recordingHotkey]);
 
 	const lang = resolveLanguage(settings.language, steamLang);
 	const s = getStrings(lang);
@@ -249,10 +342,32 @@ function SteamSettingsPage() {
 						<div className="sr-sp-row-label">{s.settingHotkeyLabel}</div>
 						<div className="sr-sp-row-desc">{s.settingHotkeyDesc}</div>
 					</div>
-					<div className="sr-sp-row-ctrl">
+					<div className="sr-sp-row-ctrl sr-sp-hotkey-wrap">
+						<button
+							type="button"
+							className={`sr-sp-hotkey-btn ${recordingHotkey ? 'sr-sp-hotkey-btn--recording' : ''}`}
+							title={s.settingHotkeyChangeTooltip}
+							onClick={() => setRecordingHotkey((v) => !v)}
+						>
+							{recordingHotkey ? s.settingHotkeyPressPrompt : formatHotkeyLabel(settings.hotkey)}
+						</button>
+						{settings.hotkey !== DEFAULT_HOTKEY && !recordingHotkey && (
+							<button
+								type="button"
+								className="sr-sp-hotkey-reset"
+								title={s.settingHotkeyResetTooltip}
+								aria-label={s.settingHotkeyResetTooltip}
+								onClick={() => updateSetting('hotkey', DEFAULT_HOTKEY)}
+							>
+								<RefreshIcon />
+							</button>
+						)}
 						<SteamSettingsToggle
 							checked={settings.hotkeyEnabled}
-							onChange={(val) => updateSetting('hotkeyEnabled', val)}
+							onChange={(val) => {
+								setRecordingHotkey(false);
+								updateSetting('hotkeyEnabled', val);
+							}}
 						/>
 					</div>
 				</div>
@@ -481,7 +596,7 @@ export function attachToSteamSettingsWindow(doc: Document): () => void {
 				contentColumn.appendChild(host);
 				mountedPanel = {
 					host,
-					root: mountReactIntoHost(host, <SteamSettingsPage />),
+					root: mountReactIntoHost(host, <SteamSettingsPage ownerWindow={doc.defaultView ?? window} />),
 				};
 			} else {
 				mountedPanel.host.style.display = 'block';

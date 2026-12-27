@@ -50,12 +50,49 @@ export function attachToSteamRootMenu(doc: Document): () => void {
 		item.addEventListener('click', (ev) => {
 			ev.preventDefault();
 			ev.stopPropagation();
-			// Hide/blur the menu popup before opening the settings modal in the main Steam window
+
+			// Properly dismiss Valve's Steam Root Menu ContextMenu via its own Escape handler
+			// (`chunk~6780060d19.js`: OnKeyDown checks e.keyCode == 27 -> this.props.instance.Hide()),
+			// keeping Steam's internal ContextMenuManager state clean for subsequent clicks.
+			const popupWin = doc.defaultView;
 			try {
-				doc.defaultView?.blur();
+				const KeyEventCtor = popupWin?.KeyboardEvent ?? KeyboardEvent;
+				const escEvent = new KeyEventCtor('keydown', {
+					key: 'Escape',
+					code: 'Escape',
+					keyCode: 27,
+					which: 27,
+					bubbles: true,
+					cancelable: true,
+				});
+				item.dispatchEvent(escEvent);
+			} catch {
+				// Ignore synthetic event failures
+			}
+			try {
+				(doc.activeElement as HTMLElement | null)?.blur?.();
+				popupWin?.blur?.();
 			} catch {
 				// Ignore
 			}
+			// Fallback: if Valve's popup window is still visible after a tick, hide it via SteamClient
+			if (popupWin) {
+				popupWin.setTimeout(() => {
+					try {
+						if (!doc.hidden && doc.body && doc.contains(item)) {
+							const sc = (
+								popupWin as unknown as {
+									SteamClient?: { Window?: { HideWindow?: () => void } };
+								}
+							).SteamClient;
+							sc?.Window?.HideWindow?.();
+						}
+					} catch {
+						// Ignore
+					}
+				}, 30);
+			}
+
 			openSettingsInMainWindow();
 		});
 

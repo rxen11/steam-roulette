@@ -1,7 +1,6 @@
 export type FilterMode = 'unplayed' | 'under2h' | 'all';
 export type ReviewTier = 'any' | 'positive' | 'very_positive';
-export type GenreFilter =
-	| 'any'
+export type GenreId =
 	| 'action'
 	| 'adventure'
 	| 'rpg'
@@ -22,9 +21,10 @@ export type ResolvedLanguage = 'ru' | 'en';
 export interface RouletteSettings {
 	filter: FilterMode;
 	minReviewTier: ReviewTier;
-	genre: GenreFilter;
+	genres: GenreId[];
 	installedOnly: boolean;
 	hotkeyEnabled: boolean;
+	hotkey: string;
 	lastWinnerAppId: number;
 	collectionId: string;
 	excludedAppIds: number[];
@@ -39,9 +39,10 @@ export interface RouletteSettings {
 export const DEFAULT_SETTINGS: RouletteSettings = {
 	filter: 'unplayed',
 	minReviewTier: 'any',
-	genre: 'any',
+	genres: [],
 	installedOnly: false,
 	hotkeyEnabled: true,
+	hotkey: 'Ctrl+Alt+KeyR',
 	lastWinnerAppId: 0,
 	collectionId: '',
 	excludedAppIds: [],
