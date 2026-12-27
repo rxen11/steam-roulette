@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getFilterLabel, getReviewTierLabel, getStrings, resolveLanguage } from '../core/i18n.ts';
-import { computeLibrarySnapshot } from '../core/library.ts';
+import {
+	getFilterLabel,
+	getGenreLabel,
+	getReviewTierLabel,
+	getStrings,
+	resolveLanguage,
+} from '../core/i18n.ts';
+import { GENRE_FILTERS, computeGenreCounts, computeLibrarySnapshot } from '../core/library.ts';
 import {
 	SPIN_DURATION_MS,
 	SPIN_EASING_CSS,
@@ -23,6 +29,7 @@ import { RouletteSound } from '../core/sound.ts';
 import {
 	getSteamLanguage,
 	launchOrInstallGame,
+	openLibraryPage,
 	openStorePage,
 	readSteamCollections,
 	readSteamLibraryGames,
@@ -30,6 +37,7 @@ import {
 import type {
 	FilterMode,
 	GameEntry,
+	GenreFilter,
 	ReviewTier,
 	RouletteSettings,
 	SteamUserCollection,
@@ -40,6 +48,7 @@ import {
 	ChevronDownIcon,
 	CloseIcon,
 	InstallIcon,
+	LibraryIcon,
 	PlayIcon,
 	RefreshIcon,
 	RouletteIcon,
@@ -57,7 +66,7 @@ interface RouletteModalProps {
 }
 
 type SpinPhase = 'idle' | 'spinning' | 'landed';
-type OpenDropdown = 'filter' | 'reviews' | null;
+type OpenDropdown = 'filter' | 'genre' | 'reviews' | null;
 
 const FILTER_MODES: FilterMode[] = ['unplayed', 'under2h', 'all'];
 const REVIEW_TIERS: ReviewTier[] = ['any', 'positive', 'very_positive'];
@@ -140,6 +149,10 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 
 	const snapshot = useMemo(
 		() => computeLibrarySnapshot(allApps, settings, activeCollection?.appIds ?? null),
+		[allApps, settings, activeCollection],
+	);
+	const genreCounts = useMemo(
+		() => computeGenreCounts(allApps, settings, activeCollection?.appIds ?? null),
 		[allApps, settings, activeCollection],
 	);
 	const previewTape = useMemo(() => buildPreviewTape(snapshot.pool, 12), [snapshot.pool]);
@@ -337,6 +350,20 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 		resetToIdle();
 	};
 
+	const handleGenreChange = (genre: GenreFilter) => {
+		setOpenMenu(null);
+		if (phase === 'spinning' || settings.genre === genre) return;
+		updateSetting('genre', genre);
+		resetToIdle();
+	};
+
+	const handleToggleInstalledOnly = () => {
+		setOpenMenu(null);
+		if (phase === 'spinning') return;
+		updateSetting('installedOnly', !settings.installedOnly);
+		resetToIdle();
+	};
+
 	const handleToggleLanguage = () => {
 		const next = lang === 'ru' ? 'en' : 'ru';
 		updateSetting('language', next);
@@ -355,6 +382,12 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 	const handleOpenStore = () => {
 		if (!winner) return;
 		openStorePage(winner.appid, ownerWindow);
+		onClose();
+	};
+
+	const handleOpenLibrary = () => {
+		if (!winner) return;
+		openLibraryPage(winner.appid, ownerWindow);
 		onClose();
 	};
 
@@ -493,6 +526,45 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 							<button
 								type="button"
 								disabled={phase === 'spinning'}
+								className={`sr-dd-trigger ${openMenu === 'genre' ? 'sr-dd-trigger--open' : ''} ${settings.genre !== 'any' ? 'sr-dd-trigger--accent' : ''}`}
+								aria-expanded={openMenu === 'genre'}
+								onClick={() => setOpenMenu((m) => (m === 'genre' ? null : 'genre'))}
+							>
+								<span className="sr-dd-prefix">{s.genreLabel}:</span>
+								<span>{getGenreLabel(settings.genre, s)}</span>
+								<ChevronDownIcon className="sr-dd-chevron" />
+							</button>
+
+							{openMenu === 'genre' && (
+								<div className="sr-dd-menu sr-dd-menu--scroll" role="menu">
+									{GENRE_FILTERS.map((genre) => {
+										const active = settings.genre === genre;
+										const count = genreCounts[genre] ?? 0;
+										return (
+											<button
+												key={genre}
+												type="button"
+												role="menuitemradio"
+												aria-checked={active}
+												className={`sr-dd-item ${active ? 'sr-dd-item--active' : ''} ${count === 0 && !active ? 'sr-dd-item--zero' : ''}`}
+												onClick={() => handleGenreChange(genre)}
+											>
+												<span className="sr-dd-item-title">{getGenreLabel(genre, s)}</span>
+												<span className="sr-dd-item-right">
+													<span className="sr-dd-count">{count}</span>
+													{active && <CheckIcon className="sr-dd-check" />}
+												</span>
+											</button>
+										);
+									})}
+								</div>
+							)}
+						</div>
+
+						<div className="sr-dd-wrap">
+							<button
+								type="button"
+								disabled={phase === 'spinning'}
 								className={`sr-dd-trigger ${openMenu === 'reviews' ? 'sr-dd-trigger--open' : ''} ${settings.minReviewTier !== 'any' ? 'sr-dd-trigger--accent' : ''}`}
 								aria-expanded={openMenu === 'reviews'}
 								onClick={() => setOpenMenu((m) => (m === 'reviews' ? null : 'reviews'))}
@@ -532,6 +604,19 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 								</div>
 							)}
 						</div>
+
+						<button
+							type="button"
+							role="switch"
+							aria-checked={settings.installedOnly}
+							disabled={phase === 'spinning'}
+							title={s.installedOnlyTooltip}
+							className={`sr-toggle-pill ${settings.installedOnly ? 'sr-toggle-pill--on' : ''}`}
+							onClick={handleToggleInstalledOnly}
+						>
+							<span className="sr-toggle-dot" />
+							<span>{s.installedOnlyToggle}</span>
+						</button>
 					</div>
 
 					<div className="sr-pool-meta">
@@ -650,6 +735,24 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 								{settings.filter === 'unplayed' ? s.emptyUnplayedDesc : s.emptyFilterDesc}
 							</p>
 							<div className="sr-empty-actions">
+								{settings.installedOnly && (
+									<button
+										type="button"
+										className="sr-btn sr-btn--secondary"
+										onClick={handleToggleInstalledOnly}
+									>
+										{s.resetInstalledFilter}
+									</button>
+								)}
+								{settings.genre !== 'any' && (
+									<button
+										type="button"
+										className="sr-btn sr-btn--secondary"
+										onClick={() => handleGenreChange('any')}
+									>
+										{s.resetGenreFilter}
+									</button>
+								)}
 								{settings.minReviewTier !== 'any' && (
 									<button
 										type="button"
@@ -746,6 +849,16 @@ export function RouletteModal({ ownerWindow, onClose }: RouletteModalProps) {
 								>
 									{winner.installed ? <PlayIcon /> : <InstallIcon />}
 									<span>{winner.installed ? s.playButton : s.installButton}</span>
+								</button>
+
+								<button
+									type="button"
+									className="sr-btn sr-btn--library"
+									title={s.libraryTooltip}
+									onClick={handleOpenLibrary}
+								>
+									<LibraryIcon />
+									<span>{s.libraryButton}</span>
 								</button>
 
 								<button

@@ -1,11 +1,30 @@
 export type FilterMode = 'unplayed' | 'under2h' | 'all';
 export type ReviewTier = 'any' | 'positive' | 'very_positive';
+export type GenreFilter =
+	| 'any'
+	| 'action'
+	| 'adventure'
+	| 'rpg'
+	| 'strategy'
+	| 'indie'
+	| 'shooter'
+	| 'horror'
+	| 'coop'
+	| 'simulation'
+	| 'puzzle'
+	| 'roguelike'
+	| 'survival'
+	| 'open_world'
+	| 'controller';
 export type LanguagePref = 'auto' | 'ru' | 'en';
 export type ResolvedLanguage = 'ru' | 'en';
 
 export interface RouletteSettings {
 	filter: FilterMode;
 	minReviewTier: ReviewTier;
+	genre: GenreFilter;
+	installedOnly: boolean;
+	hotkeyEnabled: boolean;
 	collectionId: string;
 	excludedAppIds: number[];
 	hideLibraryButton: boolean;
@@ -19,6 +38,9 @@ export interface RouletteSettings {
 export const DEFAULT_SETTINGS: RouletteSettings = {
 	filter: 'unplayed',
 	minReviewTier: 'any',
+	genre: 'any',
+	installedOnly: false,
+	hotkeyEnabled: true,
 	collectionId: '',
 	excludedAppIds: [],
 	hideLibraryButton: false,
@@ -50,6 +72,8 @@ export interface GameEntry {
 	isHidden: boolean;
 	isUnreleased: boolean;
 	isFreeToPlay: boolean;
+	storeTags: number[];
+	hasControllerSupport: boolean;
 	reviewScore: number; // 0 = none, 1..4 = negative, 5 = mixed, 6 = mostly positive, 7 = positive, 8 = very positive, 9 = overwhelmingly positive
 	reviewPercentage: number; // 0..100
 	coverUrls: string[];

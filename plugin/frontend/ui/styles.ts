@@ -128,7 +128,7 @@ export const STEAM_ROULETTE_CSS = `
 }
 
 .sr-modal {
-	width: min(820px, 94vw);
+	width: min(840px, 94vw);
 	max-height: 92vh;
 	overflow: visible;
 	display: flex;
@@ -370,6 +370,75 @@ export const STEAM_ROULETTE_CSS = `
 
 .sr-dd-menu--wide {
 	min-width: 274px;
+}
+
+.sr-dd-menu--scroll {
+	max-height: 276px;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.sr-dd-item--zero {
+	opacity: 0.45;
+}
+
+.sr-toggle-pill {
+	appearance: none;
+	background: #10151d;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 2px;
+	color: #aeb8c4;
+	font-family: inherit;
+	font-size: 12.5px;
+	font-weight: 500;
+	padding: 6px 11px;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	white-space: nowrap;
+	transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+}
+
+.sr-toggle-pill:hover:not(:disabled) {
+	background: #1a222f;
+	border-color: rgba(255, 255, 255, 0.2);
+	color: #ffffff;
+}
+
+.sr-toggle-pill:active:not(:disabled) {
+	transform: scale(0.98);
+}
+
+.sr-toggle-pill:disabled {
+	opacity: 0.52;
+	cursor: not-allowed;
+}
+
+.sr-toggle-pill--on {
+	background: rgba(117, 176, 34, 0.18);
+	border-color: rgba(142, 214, 41, 0.48);
+	color: #c6ee7a;
+}
+
+.sr-toggle-pill--on:hover:not(:disabled) {
+	background: rgba(117, 176, 34, 0.28);
+	border-color: rgba(164, 208, 7, 0.65);
+	color: #ffffff;
+}
+
+.sr-toggle-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: #555f6d;
+	transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.sr-toggle-pill--on .sr-toggle-dot {
+	background: #a4d007;
+	box-shadow: 0 0 8px rgba(164, 208, 7, 0.75);
 }
 
 .sr-dd-item {
@@ -847,7 +916,7 @@ export const STEAM_ROULETTE_CSS = `
 .sr-winner-actions {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 	flex-shrink: 0;
 }
 
@@ -914,7 +983,8 @@ export const STEAM_ROULETTE_CSS = `
 	transform: rotate(120deg);
 }
 
-.sr-btn--store:hover:not(:disabled) svg {
+.sr-btn--store:hover:not(:disabled) svg,
+.sr-btn--library:hover:not(:disabled) svg {
 	transform: scale(1.1);
 }
 
@@ -946,17 +1016,33 @@ export const STEAM_ROULETTE_CSS = `
 	box-shadow: 0 4px 18px rgba(26, 159, 255, 0.52);
 }
 
-.sr-btn--store {
-	background: rgba(102, 192, 244, 0.14);
+.sr-btn--store,
+.sr-btn--library {
+	background: rgba(102, 192, 244, 0.13);
 	color: #8ad3ff;
-	border: 1px solid rgba(102, 192, 244, 0.28);
-	padding: 8px 12px;
+	border: 1px solid rgba(102, 192, 244, 0.26);
+	padding: 8px 11px;
+	font-size: 12.5px;
+	gap: 6px;
 }
 
-.sr-btn--store:hover:not(:disabled) {
-	background: rgba(102, 192, 244, 0.24);
+.sr-btn--store:hover:not(:disabled),
+.sr-btn--library:hover:not(:disabled) {
+	background: rgba(102, 192, 244, 0.23);
 	color: #ffffff;
-	border-color: rgba(102, 192, 244, 0.5);
+	border-color: rgba(102, 192, 244, 0.48);
+}
+
+.sr-btn--library {
+	background: rgba(255, 255, 255, 0.06);
+	color: #cfd7e0;
+	border-color: rgba(255, 255, 255, 0.14);
+}
+
+.sr-btn--library:hover:not(:disabled) {
+	background: rgba(255, 255, 255, 0.14);
+	color: #ffffff;
+	border-color: rgba(255, 255, 255, 0.28);
 }
 
 .sr-btn--secondary {

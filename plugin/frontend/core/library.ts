@@ -1,8 +1,50 @@
-import type { FilterMode, GameEntry, LibrarySnapshot, ReviewTier, RouletteSettings } from './types.ts';
+import type {
+	FilterMode,
+	GameEntry,
+	GenreFilter,
+	LibrarySnapshot,
+	ReviewTier,
+	RouletteSettings,
+} from './types.ts';
 
 export const APP_TYPE_GAME = 1;
 export const STORE_TAG_FREE_TO_PLAY = 113;
 export const UNDER_2H_MINUTES = 120;
+
+// Official Valve Steam Store Tag IDs (verified via store.steampowered.com/tagdata/populartags/english)
+export const GENRE_TAG_IDS: Partial<Record<GenreFilter, number>> = {
+	action: 19,
+	adventure: 21,
+	rpg: 122,
+	strategy: 9,
+	indie: 492,
+	shooter: 1774,
+	horror: 1667,
+	coop: 1685,
+	simulation: 599,
+	puzzle: 1664,
+	roguelike: 1716,
+	survival: 1662,
+	open_world: 1695,
+};
+
+export const GENRE_FILTERS: readonly GenreFilter[] = [
+	'any',
+	'action',
+	'adventure',
+	'rpg',
+	'strategy',
+	'indie',
+	'shooter',
+	'horror',
+	'coop',
+	'simulation',
+	'puzzle',
+	'roguelike',
+	'survival',
+	'open_world',
+	'controller',
+];
 
 // Official Steam CAppOverview review_score enum values:
 // 0 = No Review Score, 1..4 = Negative, 5 = Mixed,
@@ -30,11 +72,24 @@ export function meetsReviewTier(game: Pick<GameEntry, 'reviewScore'>, tier: Revi
 	}
 }
 
+export function matchesGenreFilter(
+	game: Pick<GameEntry, 'storeTags' | 'hasControllerSupport'>,
+	genre: GenreFilter,
+): boolean {
+	if (genre === 'any') return true;
+	if (genre === 'controller') return Boolean(game.hasControllerSupport);
+	const tagId = GENRE_TAG_IDS[genre];
+	if (tagId === undefined) return true;
+	return Array.isArray(game.storeTags) && game.storeTags.includes(tagId);
+}
+
 export type EligibilityOptions = Pick<
 	RouletteSettings,
 	'includeFamilySharing' | 'includeHidden' | 'hideFreeToPlay'
 > & {
 	minReviewTier?: ReviewTier;
+	genre?: GenreFilter;
+	installedOnly?: boolean;
 	excludedAppIds?: readonly number[];
 	collectionAppIds?: ReadonlySet<number> | null;
 };
@@ -61,6 +116,9 @@ export function isEligibleGame(
 	// Optional Free-to-Play filter (Steam Store tag 113)
 	if (game.isFreeToPlay && opts.hideFreeToPlay) return false;
 
+	// Optional installed-only filter
+	if (opts.installedOnly && !game.installed) return false;
+
 	// Optional personal blacklist ("Never show in roulette")
 	if (excludedSet) {
 		if (excludedSet.has(game.appid)) return false;
@@ -73,6 +131,9 @@ export function isEligibleGame(
 
 	// Optional Steam review quality filter (separates well-reviewed games from giveaway shovelware)
 	if (opts.minReviewTier && !meetsReviewTier(game, opts.minReviewTier)) return false;
+
+	// Optional genre / mood tag filter
+	if (opts.genre && !matchesGenreFilter(game, opts.genre)) return false;
 
 	return true;
 }
@@ -88,6 +149,40 @@ export function filterGamesByMode(eligible: readonly GameEntry[], mode: FilterMo
 	}
 }
 
+export function computeGenreCounts(
+	allApps: readonly GameEntry[],
+	settings: Pick<
+		RouletteSettings,
+		'filter' | 'includeFamilySharing' | 'includeHidden' | 'hideFreeToPlay'
+	> & {
+		minReviewTier?: ReviewTier;
+		installedOnly?: boolean;
+		excludedAppIds?: readonly number[];
+	},
+	collectionAppIds?: ReadonlySet<number> | null,
+): Record<GenreFilter, number> {
+	// Evaluate pool across all active filters EXCEPT genre itself so the dropdown shows real counts
+	const baseSnap = computeLibrarySnapshot(
+		allApps,
+		{ ...settings, genre: 'any' },
+		collectionAppIds,
+	);
+	const counts = {} as Record<GenreFilter, number>;
+	for (const g of GENRE_FILTERS) {
+		counts[g] = g === 'any' ? baseSnap.pool.length : 0;
+	}
+	for (const game of baseSnap.pool) {
+		if (game.hasControllerSupport) counts.controller += 1;
+		for (const g of GENRE_FILTERS) {
+			const tagId = GENRE_TAG_IDS[g];
+			if (tagId !== undefined && game.storeTags.includes(tagId)) {
+				counts[g] += 1;
+			}
+		}
+	}
+	return counts;
+}
+
 export function computeLibrarySnapshot(
 	allApps: readonly GameEntry[],
 	settings: Pick<
@@ -95,6 +190,8 @@ export function computeLibrarySnapshot(
 		'filter' | 'includeFamilySharing' | 'includeHidden' | 'hideFreeToPlay'
 	> & {
 		minReviewTier?: ReviewTier;
+		genre?: GenreFilter;
+		installedOnly?: boolean;
 		excludedAppIds?: readonly number[];
 	},
 	collectionAppIds?: ReadonlySet<number> | null,
@@ -109,6 +206,8 @@ export function computeLibrarySnapshot(
 		includeHidden: settings.includeHidden,
 		hideFreeToPlay: settings.hideFreeToPlay,
 		minReviewTier: settings.minReviewTier ?? 'any',
+		genre: settings.genre ?? 'any',
+		installedOnly: Boolean(settings.installedOnly),
 		collectionAppIds: collectionAppIds ?? null,
 	};
 

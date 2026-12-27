@@ -27,6 +27,8 @@ function makePool(count: number): GameEntry[] {
 		isHidden: false,
 		isUnreleased: false,
 		isFreeToPlay: false,
+		storeTags: [],
+		hasControllerSupport: false,
 		reviewScore: 8,
 		reviewPercentage: 90,
 		coverUrls: [],

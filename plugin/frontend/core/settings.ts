@@ -2,13 +2,16 @@ import { pluginConfig, subscribePluginConfig } from 'millennium';
 import {
 	DEFAULT_SETTINGS,
 	type FilterMode,
+	type GenreFilter,
 	type LanguagePref,
 	type ReviewTier,
 	type RouletteSettings,
 } from './types.ts';
+import { GENRE_FILTERS } from './library.ts';
 
 const VALID_FILTERS = new Set<FilterMode>(['unplayed', 'under2h', 'all']);
 const VALID_REVIEWS = new Set<ReviewTier>(['any', 'positive', 'very_positive']);
+const VALID_GENRES = new Set<GenreFilter>(GENRE_FILTERS);
 const VALID_LANGS = new Set<LanguagePref>(['auto', 'ru', 'en']);
 
 type Listener = (settings: RouletteSettings) => void;
@@ -51,6 +54,11 @@ function sanitize(raw: Partial<Record<string, unknown>> | null | undefined): Rou
 		minReviewTier: VALID_REVIEWS.has(raw.minReviewTier as ReviewTier)
 			? (raw.minReviewTier as ReviewTier)
 			: DEFAULT_SETTINGS.minReviewTier,
+		genre: VALID_GENRES.has(raw.genre as GenreFilter) ? (raw.genre as GenreFilter) : DEFAULT_SETTINGS.genre,
+		installedOnly:
+			typeof raw.installedOnly === 'boolean' ? raw.installedOnly : DEFAULT_SETTINGS.installedOnly,
+		hotkeyEnabled:
+			typeof raw.hotkeyEnabled === 'boolean' ? raw.hotkeyEnabled : DEFAULT_SETTINGS.hotkeyEnabled,
 		collectionId: typeof raw.collectionId === 'string' ? raw.collectionId : DEFAULT_SETTINGS.collectionId,
 		excludedAppIds: parseExcludedAppIds(raw.excludedAppIds),
 		hideLibraryButton:

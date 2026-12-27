@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const PLUGIN_ID: &str = "steam-roulette";
-pub const PLUGIN_VERSION: &str = "1.0.0";
+pub const PLUGIN_VERSION: &str = "1.1.0";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct InstallState {

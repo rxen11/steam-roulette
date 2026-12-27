@@ -1,4 +1,4 @@
-import type { FilterMode, LanguagePref, ResolvedLanguage, ReviewTier } from './types.ts';
+import type { FilterMode, GenreFilter, LanguagePref, ResolvedLanguage, ReviewTier } from './types.ts';
 
 export interface Strings {
 	pluginTitle: string;
@@ -7,6 +7,10 @@ export interface Strings {
 	filterUnplayed: string;
 	filterUnder2h: string;
 	filterAll: string;
+	genreLabel: string;
+	genres: Record<GenreFilter, string>;
+	installedOnlyToggle: string;
+	installedOnlyTooltip: string;
 	reviewTierLabel: string;
 	reviewAny: string;
 	reviewAnyDesc: string;
@@ -19,6 +23,8 @@ export interface Strings {
 	spinAgainButton: string;
 	playButton: string;
 	installButton: string;
+	libraryButton: string;
+	libraryTooltip: string;
 	storeButton: string;
 	storeTooltip: string;
 	excludeButtonTooltip: string;
@@ -36,6 +42,8 @@ export interface Strings {
 	switchToUnder2h: string;
 	switchToAll: string;
 	resetReviewFilter: string;
+	resetGenreFilter: string;
+	resetInstalledFilter: string;
 	soundOnTooltip: string;
 	soundOffTooltip: string;
 	filtersToggleTooltip: string;
@@ -49,6 +57,10 @@ export interface Strings {
 	settingsSubtitle: string;
 	settingShowButtonLabel: string;
 	settingShowButtonDesc: string;
+	settingHotkeyLabel: string;
+	settingHotkeyDesc: string;
+	settingInstalledOnlyLabel: string;
+	settingInstalledOnlyDesc: string;
 	settingOpenNowLabel: string;
 	settingOpenNowDesc: string;
 	settingOpenNowBtn: string;
@@ -128,11 +140,31 @@ function formatReviewEn(score: number, percentage: number): string | null {
 
 const RU: Strings = {
 	pluginTitle: 'Steam Roulette',
-	buttonTooltip: 'Steam Roulette — рулетка несыгранных игр',
+	buttonTooltip: 'Steam Roulette (Alt+R)',
 	statsSummary: (total, unplayed) => `Из ${total} игр ты не запустил ${unplayed}`,
 	filterUnplayed: 'Ни разу',
 	filterUnder2h: '< 2 часов',
 	filterAll: 'Все игры',
+	genreLabel: 'Жанр',
+	genres: {
+		any: 'Любой',
+		action: 'Экшен',
+		adventure: 'Приключения',
+		rpg: 'RPG',
+		strategy: 'Стратегии',
+		indie: 'Инди',
+		shooter: 'Шутеры',
+		horror: 'Хоррор',
+		coop: 'Кооператив',
+		simulation: 'Симуляторы',
+		puzzle: 'Головоломки',
+		roguelike: 'Рогалики',
+		survival: 'Выживание',
+		open_world: 'Открытый мир',
+		controller: 'С геймпадом',
+	},
+	installedOnlyToggle: 'Установленные',
+	installedOnlyTooltip: 'Показывать только установленные на ПК игры',
 	reviewTierLabel: 'Отзывы',
 	reviewAny: 'Любые',
 	reviewAnyDesc: 'Все игры независимо от рейтинга',
@@ -145,6 +177,8 @@ const RU: Strings = {
 	spinAgainButton: 'Ещё раз',
 	playButton: 'Играть',
 	installButton: 'Установить',
+	libraryButton: 'Библиотека',
+	libraryTooltip: 'Открыть страницу игры в библиотеке Steam',
 	storeButton: 'Магазин',
 	storeTooltip: 'Открыть страницу игры в магазине Steam',
 	excludeButtonTooltip: 'Исключить игру из рулетки (больше не показывать)',
@@ -161,12 +195,14 @@ const RU: Strings = {
 	formatReviewLabel: formatReviewRu,
 	idleHint: 'Нажми «Крутить» или Пробел',
 	emptyUnplayedTitle: 'Нет подходящих несыгранных игр',
-	emptyUnplayedDesc: 'Попробуй переключиться на «< 2 часов», «Все игры» или ослабить фильтр по отзывам.',
+	emptyUnplayedDesc: 'Попробуй переключиться на «< 2 часов», «Все игры» или ослабить активные фильтры.',
 	emptyFilterTitle: 'Подходящих игр не нашлось',
-	emptyFilterDesc: 'Попробуй другой фильтр, ослабь фильтр по отзывам или проверь настройки источников.',
+	emptyFilterDesc: 'Попробуй другой фильтр, сбрось жанр/отзывы или проверь настройки источников.',
 	switchToUnder2h: 'Показать < 2 часов',
 	switchToAll: 'Показать все игры',
 	resetReviewFilter: 'Любые отзывы',
+	resetGenreFilter: 'Любой жанр',
+	resetInstalledFilter: 'Не только установленные',
 	soundOnTooltip: 'Щелчки включены (нажми, чтобы выключить)',
 	soundOffTooltip: 'Щелчки выключены (нажми, чтобы включить)',
 	filtersToggleTooltip: 'Источники и исключения',
@@ -180,6 +216,10 @@ const RU: Strings = {
 	settingsSubtitle: 'Рулетка по несыгранным играм вашей библиотеки Steam (работает локально, без API-ключей и отправки данных).',
 	settingShowButtonLabel: 'Кнопка в библиотеке Steam',
 	settingShowButtonDesc: 'Показывать иконку рулетки рядом с кнопкой «Коллекции» в шапке библиотеки',
+	settingHotkeyLabel: 'Горячая клавиша (Alt+R)',
+	settingHotkeyDesc: 'Открывать и закрывать Steam Roulette из любого раздела Steam по Alt+R',
+	settingInstalledOnlyLabel: 'Только установленные игры',
+	settingInstalledOnlyDesc: 'Крутить только уже скачанные игры, чтобы запустить без ожидания загрузки',
 	settingOpenNowLabel: 'Запуск рулетки',
 	settingOpenNowDesc: 'Открыть окно Steam Roulette прямо сейчас (удобно, если кнопка в библиотеке скрыта)',
 	settingOpenNowBtn: 'Открыть рулетку',
@@ -207,11 +247,31 @@ const RU: Strings = {
 
 const EN: Strings = {
 	pluginTitle: 'Steam Roulette',
-	buttonTooltip: 'Steam Roulette — unplayed game roulette',
+	buttonTooltip: 'Steam Roulette (Alt+R)',
 	statsSummary: (total, unplayed) => `Out of ${total} games, you haven't launched ${unplayed}`,
 	filterUnplayed: 'Never played',
 	filterUnder2h: '< 2 hours',
 	filterAll: 'All games',
+	genreLabel: 'Genre',
+	genres: {
+		any: 'Any',
+		action: 'Action',
+		adventure: 'Adventure',
+		rpg: 'RPG',
+		strategy: 'Strategy',
+		indie: 'Indie',
+		shooter: 'Shooter',
+		horror: 'Horror',
+		coop: 'Co-op',
+		simulation: 'Simulation',
+		puzzle: 'Puzzle',
+		roguelike: 'Roguelike',
+		survival: 'Survival',
+		open_world: 'Open World',
+		controller: 'Controller',
+	},
+	installedOnlyToggle: 'Installed',
+	installedOnlyTooltip: 'Show only games currently installed on this PC',
 	reviewTierLabel: 'Reviews',
 	reviewAny: 'Any',
 	reviewAnyDesc: 'Include all games regardless of rating',
@@ -224,6 +284,8 @@ const EN: Strings = {
 	spinAgainButton: 'Spin again',
 	playButton: 'Play',
 	installButton: 'Install',
+	libraryButton: 'Library',
+	libraryTooltip: 'Open game page in your Steam Library',
 	storeButton: 'Store',
 	storeTooltip: 'Open game page in Steam Store',
 	excludeButtonTooltip: 'Exclude from roulette (never show again)',
@@ -240,12 +302,14 @@ const EN: Strings = {
 	formatReviewLabel: formatReviewEn,
 	idleHint: 'Press Spin or Space',
 	emptyUnplayedTitle: 'No matching unplayed games',
-	emptyUnplayedDesc: 'Try switching to "< 2 hours", "All games", or relaxing the review filter.',
+	emptyUnplayedDesc: 'Try switching to "< 2 hours", "All games", or relaxing active filters.',
 	emptyFilterTitle: 'No matching games',
-	emptyFilterDesc: 'Try another filter, relax the review quality filter, or adjust library sources.',
+	emptyFilterDesc: 'Try another filter, reset genre/reviews, or adjust library sources.',
 	switchToUnder2h: 'Show < 2 hours',
 	switchToAll: 'Show all games',
 	resetReviewFilter: 'Any reviews',
+	resetGenreFilter: 'Any genre',
+	resetInstalledFilter: 'Include not installed',
 	soundOnTooltip: 'Click sounds on (click to mute)',
 	soundOffTooltip: 'Click sounds muted (click to enable)',
 	filtersToggleTooltip: 'Sources & exclusions',
@@ -259,6 +323,10 @@ const EN: Strings = {
 	settingsSubtitle: 'Unplayed game roulette for your Steam Library (100% local — no API keys, no servers, no telemetry).',
 	settingShowButtonLabel: 'Library sidebar button',
 	settingShowButtonDesc: 'Show the roulette icon next to Collections in the Steam Library sidebar',
+	settingHotkeyLabel: 'Global hotkey (Alt+R)',
+	settingHotkeyDesc: 'Open or close Steam Roulette from anywhere inside Steam using Alt+R',
+	settingInstalledOnlyLabel: 'Installed games only',
+	settingInstalledOnlyDesc: 'Roll only games already downloaded on this PC so you can jump in right away',
 	settingOpenNowLabel: 'Launch roulette',
 	settingOpenNowDesc: 'Open the Steam Roulette window right now (handy if the sidebar button is hidden)',
 	settingOpenNowBtn: 'Open Roulette',
@@ -308,4 +376,8 @@ export function getReviewTierLabel(tier: ReviewTier, s: Strings): string {
 		case 'very_positive':
 			return s.reviewVeryPositive;
 	}
+}
+
+export function getGenreLabel(genre: GenreFilter, s: Strings): string {
+	return s.genres[genre];
 }

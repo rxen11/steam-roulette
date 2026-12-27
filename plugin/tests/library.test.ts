@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
 	APP_TYPE_GAME,
+	computeGenreCounts,
 	computeLibrarySnapshot,
 	filterGamesByMode,
 	isEligibleGame,
 	isNeverLaunched,
+	matchesGenreFilter,
 	meetsReviewTier,
 } from '../frontend/core/library.ts';
 import type { GameEntry } from '../frontend/core/types.ts';
@@ -25,6 +27,8 @@ function makeGame(overrides: Partial<GameEntry> = {}): GameEntry {
 		isHidden: false,
 		isUnreleased: false,
 		isFreeToPlay: false,
+		storeTags: [],
+		hasControllerSupport: false,
 		reviewScore: 8,
 		reviewPercentage: 90,
 		coverUrls: [],
@@ -188,5 +192,61 @@ describe('library filtering and stats', () => {
 			}),
 			true,
 		);
+	});
+
+	it('filters by installedOnly, verified Steam genre tags, and controller support', () => {
+		const apps: GameEntry[] = [
+			makeGame({ appid: 101, installed: true, storeTags: [19, 1774], hasControllerSupport: true }), // Action + Shooter + Controller
+			makeGame({ appid: 102, installed: false, storeTags: [122, 492], hasControllerSupport: false }), // RPG + Indie
+			makeGame({ appid: 103, installed: true, storeTags: [1667, 1685], hasControllerSupport: false }), // Horror + Co-op
+			makeGame({ appid: 104, installed: true, minutesPlayed: 300, lastPlayed: 1700000000, storeTags: [19] }), // Action, played 5h
+		];
+
+		assert.equal(matchesGenreFilter(apps[0], 'shooter'), true);
+		assert.equal(matchesGenreFilter(apps[0], 'rpg'), false);
+		assert.equal(matchesGenreFilter(apps[0], 'controller'), true);
+		assert.equal(matchesGenreFilter(apps[1], 'controller'), false);
+
+		const installedSnap = computeLibrarySnapshot(apps, {
+			filter: 'unplayed',
+			includeFamilySharing: false,
+			includeHidden: false,
+			hideFreeToPlay: false,
+			installedOnly: true,
+		});
+		assert.deepEqual(installedSnap.pool.map((g) => g.appid), [101, 103]);
+
+		const horrorSnap = computeLibrarySnapshot(apps, {
+			filter: 'unplayed',
+			includeFamilySharing: false,
+			includeHidden: false,
+			hideFreeToPlay: false,
+			genre: 'horror',
+		});
+		assert.deepEqual(horrorSnap.pool.map((g) => g.appid), [103]);
+
+		const controllerSnap = computeLibrarySnapshot(apps, {
+			filter: 'all',
+			includeFamilySharing: false,
+			includeHidden: false,
+			hideFreeToPlay: false,
+			genre: 'controller',
+		});
+		assert.deepEqual(controllerSnap.pool.map((g) => g.appid), [101]);
+
+		const counts = computeGenreCounts(apps, {
+			filter: 'unplayed',
+			includeFamilySharing: false,
+			includeHidden: false,
+			hideFreeToPlay: false,
+			installedOnly: true,
+		});
+		assert.equal(counts.any, 2);
+		assert.equal(counts.action, 1);
+		assert.equal(counts.shooter, 1);
+		assert.equal(counts.horror, 1);
+		assert.equal(counts.coop, 1);
+		assert.equal(counts.controller, 1);
+		assert.equal(counts.rpg, 0);
 	});
 });

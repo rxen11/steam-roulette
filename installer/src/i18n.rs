@@ -1,3 +1,4 @@
+use crate::config::PLUGIN_VERSION;
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,18 +28,18 @@ impl Lang {
 pub struct Texts {
     pub window_title: &'static str,
     pub hero_ready_install: &'static str,
+    pub hero_ready_update: &'static str,
     pub hero_ready_uninstall: &'static str,
     pub hero_working: &'static str,
     pub hero_done_install: &'static str,
+    pub hero_done_update: &'static str,
     pub hero_done_uninstall: &'static str,
-    pub hero_subtitle: &'static str,
     pub section_steam: &'static str,
     pub browse_btn: &'static str,
     pub steam_not_found: &'static str,
     pub label_plugin: &'static str,
     pub label_loader: &'static str,
     pub val_plugin_missing: &'static str,
-    pub val_plugin_present: &'static str,
     pub val_loader_missing: &'static str,
     pub val_loader_present: &'static str,
     pub explain_fresh_install: &'static str,
@@ -71,6 +72,7 @@ pub struct Texts {
     pub step_closing_steam: &'static str,
     pub step_installing_millennium: &'static str,
     pub step_installing_plugin: &'static str,
+    pub step_updating_plugin: &'static str,
     pub step_removing_plugin: &'static str,
     pub step_removing_millennium: &'static str,
     pub done_install_msg: &'static str,
@@ -83,18 +85,18 @@ pub struct Texts {
 const RU: Texts = Texts {
     window_title: "Steam Roulette",
     hero_ready_install: "Готово к установке",
+    hero_ready_update: "Доступно обновление",
     hero_ready_uninstall: "Steam Roulette установлен",
     hero_working: "Выполняется настройка...",
     hero_done_install: "Всё готово к запуску",
+    hero_done_update: "Обновление установлено",
     hero_done_uninstall: "Удаление завершено",
-    hero_subtitle: "Рулетка по несыгранным играм Steam (v1.0.0)",
     section_steam: "Папка Steam",
     browse_btn: "Выбрать...",
     steam_not_found: "Папка Steam не найдена — укажите вручную",
     label_plugin: "Steam Roulette",
     label_loader: "Загрузчик",
     val_plugin_missing: "Не установлен",
-    val_plugin_present: "Установлен (v1.0.0)",
     val_loader_missing: "Millennium (скачается с GitHub)",
     val_loader_present: "Готов (уже установлен)",
     explain_fresh_install: "Установится Steam Roulette и открытый загрузчик Millennium (сторонний мод клиента Steam, не от Valve).\r\nАрхив качается с официального GitHub с проверкой SHA-256, состава и подписи (проверено: v3.10.0). Без ключей API и отправки данных.",
@@ -127,9 +129,10 @@ const RU: Texts = Texts {
     step_closing_steam: "Закрываем Steam...",
     step_installing_millennium: "Распаковываем проверенные файлы...",
     step_installing_plugin: "Устанавливаем Steam Roulette...",
+    step_updating_plugin: "Обновляем Steam Roulette...",
     step_removing_plugin: "Удаляем Steam Roulette...",
     step_removing_millennium: "Удаляем файлы загрузчика...",
-    done_install_msg: "Установка завершена! Steam Roulette готов к работе.\r\nЗапустите Steam и нажмите иконку рулетки в шапке библиотеки.",
+    done_install_msg: "Установка завершена! Steam Roulette готов к работе.\r\nЗапустите Steam и нажмите иконку рулетки в библиотеке или Alt+R.",
     done_uninstall_plugin_msg: "Steam Roulette удалён.\r\nОстальные настройки и дополнения Steam не затронуты.",
     done_uninstall_all_msg: "Steam Roulette и загрузчик полностью удалены.\r\nКлиент Steam возвращён в исходное состояние.",
     cancelled_msg: "Отменено. На диске ничего не изменено.",
@@ -139,18 +142,18 @@ const RU: Texts = Texts {
 const EN: Texts = Texts {
     window_title: "Steam Roulette",
     hero_ready_install: "Ready to install",
+    hero_ready_update: "Update available",
     hero_ready_uninstall: "Steam Roulette installed",
     hero_working: "Setting things up...",
     hero_done_install: "Ready to roll",
+    hero_done_update: "Update installed",
     hero_done_uninstall: "Uninstall complete",
-    hero_subtitle: "Unplayed Steam library roulette (v1.0.0)",
     section_steam: "Steam folder",
     browse_btn: "Browse...",
     steam_not_found: "Steam folder not found — choose manually",
     label_plugin: "Steam Roulette",
     label_loader: "Loader",
     val_plugin_missing: "Not installed",
-    val_plugin_present: "Installed (v1.0.0)",
     val_loader_missing: "Millennium (will download from GitHub)",
     val_loader_present: "Ready (already installed)",
     explain_fresh_install: "Installs Steam Roulette and the open-source Millennium loader (third-party Steam mod, not by Valve).\r\nDownloaded from official GitHub with SHA-256, manifest, and signature checks (verified: v3.10.0). No API keys or telemetry.",
@@ -183,9 +186,10 @@ const EN: Texts = Texts {
     step_closing_steam: "Closing Steam...",
     step_installing_millennium: "Extracting verified loader files...",
     step_installing_plugin: "Installing Steam Roulette...",
+    step_updating_plugin: "Updating Steam Roulette...",
     step_removing_plugin: "Removing Steam Roulette...",
     step_removing_millennium: "Removing loader files...",
-    done_install_msg: "Setup complete! Steam Roulette is ready.\r\nLaunch Steam and click the roulette icon at the top of your Library.",
+    done_install_msg: "Setup complete! Steam Roulette is ready.\r\nLaunch Steam and click the roulette icon in your Library or press Alt+R.",
     done_uninstall_plugin_msg: "Steam Roulette has been removed.\r\nAll other Steam settings and add-ons were left untouched.",
     done_uninstall_all_msg: "Steam Roulette and the loader have been removed.\r\nYour Steam client is back to stock.",
     cancelled_msg: "Cancelled. No files were changed.",
@@ -196,6 +200,55 @@ pub fn texts(lang: Lang) -> &'static Texts {
     match lang {
         Lang::Ru => &RU,
         Lang::En => &EN,
+    }
+}
+
+pub fn format_hero_subtitle(lang: Lang) -> String {
+    match lang {
+        Lang::Ru => format!("Рулетка по несыгранным играм Steam (v{PLUGIN_VERSION})"),
+        Lang::En => format!("Unplayed Steam library roulette (v{PLUGIN_VERSION})"),
+    }
+}
+
+pub fn format_plugin_present(lang: Lang, installed_ver: Option<&str>) -> String {
+    match (lang, installed_ver) {
+        (Lang::Ru, Some(v)) => format!("Установлен (v{v})"),
+        (Lang::Ru, None) => "Установлен".to_string(),
+        (Lang::En, Some(v)) => format!("Installed (v{v})"),
+        (Lang::En, None) => "Installed".to_string(),
+    }
+}
+
+pub fn format_plugin_update_row(installed_ver: &str) -> String {
+    format!("v{installed_ver} → v{PLUGIN_VERSION}")
+}
+
+pub fn format_btn_update(lang: Lang) -> String {
+    match lang {
+        Lang::Ru => format!("Обновить до v{PLUGIN_VERSION}"),
+        Lang::En => format!("Update to v{PLUGIN_VERSION}"),
+    }
+}
+
+pub fn format_explain_update(lang: Lang, installed_ver: &str) -> String {
+    match lang {
+        Lang::Ru => format!(
+            "Найдена новая версия Steam Roulette (v{installed_ver} → v{PLUGIN_VERSION}).\r\nОбновится только плагин — фильтры, чёрный список, загрузчик и настройки Steam сохранятся."
+        ),
+        Lang::En => format!(
+            "A newer version of Steam Roulette is available (v{installed_ver} → v{PLUGIN_VERSION}).\r\nOnly the plugin file is updated — your filters, blacklist, loader, and Steam settings stay untouched."
+        ),
+    }
+}
+
+pub fn format_done_update_msg(lang: Lang) -> String {
+    match lang {
+        Lang::Ru => format!(
+            "Обновлено до v{PLUGIN_VERSION}! Steam Roulette готов к работе.\r\nЗапустите Steam и нажмите иконку рулетки в библиотеке или Alt+R."
+        ),
+        Lang::En => format!(
+            "Updated to v{PLUGIN_VERSION}! Steam Roulette is ready.\r\nLaunch Steam and click the roulette icon in your Library or press Alt+R."
+        ),
     }
 }
 

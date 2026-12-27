@@ -106,6 +106,28 @@ export function SettingsModal({ ownerWindow, onClose, onOpenRoulette }: Settings
 
 					<div className="sr-sm-row">
 						<div className="sr-sm-info">
+							<div className="sr-sm-label">{s.settingHotkeyLabel}</div>
+							<div className="sr-sm-desc">{s.settingHotkeyDesc}</div>
+						</div>
+						<ModalToggle
+							checked={settings.hotkeyEnabled}
+							onChange={(val) => updateSetting('hotkeyEnabled', val)}
+						/>
+					</div>
+
+					<div className="sr-sm-row">
+						<div className="sr-sm-info">
+							<div className="sr-sm-label">{s.settingInstalledOnlyLabel}</div>
+							<div className="sr-sm-desc">{s.settingInstalledOnlyDesc}</div>
+						</div>
+						<ModalToggle
+							checked={settings.installedOnly}
+							onChange={(val) => updateSetting('installedOnly', val)}
+						/>
+					</div>
+
+					<div className="sr-sm-row">
+						<div className="sr-sm-info">
 							<div className="sr-sm-label">{s.settingOpenNowLabel}</div>
 							<div className="sr-sm-desc">{s.settingOpenNowDesc}</div>
 						</div>

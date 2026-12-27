@@ -16,15 +16,26 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
-      - name: Setup MSVC developer environment (for rc.exe resources)
-        uses: ilammy/msvc-dev-cmd@v1
+      - name: Setup Windows SDK rc.exe
+        shell: pwsh
+        run: |
+          $kitRoot = "C:\Program Files (x86)\Windows Kits\10"
+          $rc = Get-ChildItem "$kitRoot\bin\*\x64\rc.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if (-not $rc) { throw "Windows SDK rc.exe not found" }
+          $ver = $rc.Directory.Parent.Name
+          $rc.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $inc = "$kitRoot\Include\$ver\um;$kitRoot\Include\$ver\shared"
+          if ($env:INCLUDE) { $inc = "$inc;$env:INCLUDE" }
+          "INCLUDE=$inc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -51,21 +62,21 @@ jobs:
           Copy-Item "installer/target/release/SteamRoulette-Setup.exe" "release/SteamRoulette-Setup.exe"
 
       - name: Generate build provenance attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             release/SteamRoulette-Setup.exe
             release/steam-roulette.star
 
       - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: steam-roulette-windows
           path: release/*
 
       - name: Publish GitHub Release (on tag)
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             release/SteamRoulette-Setup.exe

@@ -78,6 +78,269 @@ pub fn detect_steam_roulette(steam_path: &Path) -> bool {
     star.is_file() || folder.is_dir()
 }
 
+fn lz4_decompress_block(src: &[u8], expected_len: usize) -> Option<Vec<u8>> {
+    if expected_len == 0 || expected_len > 65_536 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(expected_len);
+    let mut i = 0usize;
+    while i < src.len() {
+        let token = *src.get(i)?;
+        i += 1;
+
+        let mut lit_len = (token >> 4) as usize;
+        if lit_len == 15 {
+            loop {
+                let b = *src.get(i)? as usize;
+                i += 1;
+                lit_len = lit_len.checked_add(b)?;
+                if b != 255 {
+                    break;
+                }
+            }
+        }
+        let lit_end = i.checked_add(lit_len)?;
+        if lit_end > src.len() || out.len().checked_add(lit_len)? > 65_536 {
+            return None;
+        }
+        out.extend_from_slice(&src[i..lit_end]);
+        i = lit_end;
+
+        if i >= src.len() {
+            break;
+        }
+
+        let d0 = *src.get(i)? as usize;
+        let d1 = *src.get(i + 1)? as usize;
+        i += 2;
+        let dist = d0 | (d1 << 8);
+        if dist == 0 || dist > out.len() {
+            return None;
+        }
+
+        let mut match_len = ((token & 0x0f) as usize) + 4;
+        if (token & 0x0f) == 15 {
+            loop {
+                let b = *src.get(i)? as usize;
+                i += 1;
+                match_len = match_len.checked_add(b)?;
+                if b != 255 {
+                    break;
+                }
+            }
+        }
+        if out.len().checked_add(match_len)? > 65_536 {
+            return None;
+        }
+        for _ in 0..match_len {
+            let b = out[out.len() - dist];
+            out.push(b);
+        }
+    }
+    Some(out)
+}
+
+fn read_msgpack_str<'a>(buf: &'a [u8], pos: &mut usize) -> Option<&'a str> {
+    let b = *buf.get(*pos)?;
+    *pos += 1;
+    let len = if (0xa0..=0xbf).contains(&b) {
+        (b & 0x1f) as usize
+    } else if b == 0xd9 {
+        let l = *buf.get(*pos)? as usize;
+        *pos += 1;
+        l
+    } else if b == 0xda {
+        let hi = *buf.get(*pos)? as usize;
+        let lo = *buf.get(*pos + 1)? as usize;
+        *pos += 2;
+        (hi << 8) | lo
+    } else {
+        return None;
+    };
+    let end = pos.checked_add(len)?;
+    let slice = buf.get(*pos..end)?;
+    *pos = end;
+    std::str::from_utf8(slice).ok()
+}
+
+fn skip_msgpack_val(buf: &[u8], pos: &mut usize, depth: u8) -> Option<()> {
+    if depth > 8 {
+        return None;
+    }
+    let b = *buf.get(*pos)?;
+    match b {
+        0x00..=0x7f | 0xe0..=0xff | 0xc0 | 0xc2 | 0xc3 => {
+            *pos += 1;
+            Some(())
+        }
+        0xa0..=0xbf | 0xd9 | 0xda => read_msgpack_str(buf, pos).map(|_| ()),
+        0xcc | 0xd0 => {
+            *pos = pos.checked_add(2)?;
+            (*pos <= buf.len()).then_some(())
+        }
+        0xcd | 0xd1 => {
+            *pos = pos.checked_add(3)?;
+            (*pos <= buf.len()).then_some(())
+        }
+        0xce | 0xd2 | 0xca => {
+            *pos = pos.checked_add(5)?;
+            (*pos <= buf.len()).then_some(())
+        }
+        0xcf | 0xd3 | 0xcb => {
+            *pos = pos.checked_add(9)?;
+            (*pos <= buf.len()).then_some(())
+        }
+        0x90..=0x9f => {
+            let n = (b & 0x0f) as usize;
+            *pos += 1;
+            for _ in 0..n {
+                skip_msgpack_val(buf, pos, depth + 1)?;
+            }
+            Some(())
+        }
+        0x80..=0x8f => {
+            let n = (b & 0x0f) as usize;
+            *pos += 1;
+            for _ in 0..n {
+                skip_msgpack_val(buf, pos, depth + 1)?;
+                skip_msgpack_val(buf, pos, depth + 1)?;
+            }
+            Some(())
+        }
+        _ => None,
+    }
+}
+
+/// Extracts the `version` field directly from a Starlight `.star` package's metadata section.
+pub fn parse_star_plugin_version(bytes: &[u8]) -> Option<String> {
+    if bytes.len() < 16 {
+        return None;
+    }
+    let shim_len = u32::from_le_bytes(bytes[0..4].try_into().ok()?) as usize;
+    let base = 4usize.checked_add(shim_len)?;
+    if bytes.get(base..base + 4)? != b"STAR" {
+        return None;
+    }
+    let sec_count = (*bytes.get(base + 6)? as usize).min(32);
+
+    for i in 0..sec_count {
+        let entry_off = base.checked_add(12)?.checked_add(i * 256)?;
+        if entry_off.checked_add(32)? > bytes.len() {
+            return None;
+        }
+        let sec_id = bytes[entry_off];
+        if sec_id != 0x01 {
+            continue;
+        }
+        let encode_flags = bytes[entry_off + 1];
+        let sec_off =
+            u64::from_le_bytes(bytes[entry_off + 8..entry_off + 16].try_into().ok()?) as usize;
+        let sec_len =
+            u64::from_le_bytes(bytes[entry_off + 16..entry_off + 24].try_into().ok()?) as usize;
+
+        let start = base.checked_add(sec_off)?;
+        let end = start.checked_add(sec_len)?;
+        let raw = bytes.get(start..end)?;
+
+        // 1. Optional XOR pass (bit 6)
+        let decoded: Vec<u8> = if (encode_flags & 0x7f) >= 64 {
+            raw.iter()
+                .enumerate()
+                .map(|(j, &b)| b ^ 0x4D ^ (j as u8))
+                .collect()
+        } else {
+            raw.to_vec()
+        };
+
+        // 2. Strip interleaved 12-byte parity blocks every 64 bytes
+        let mut stripped = Vec::with_capacity(decoded.len());
+        let mut pos = 0usize;
+        while pos < decoded.len() {
+            if decoded.len() - pos < 12 {
+                return None;
+            }
+            let chunk_end = (pos + 64).min(decoded.len() - 12);
+            stripped.extend_from_slice(&decoded[pos..chunk_end]);
+            pos = chunk_end + 12;
+        }
+
+        // 3. Optional LZ4 block decompression (bit 7)
+        let meta = if (encode_flags & 0x80) != 0 {
+            if stripped.len() < 5 {
+                return None;
+            }
+            let uncomp_len = u32::from_le_bytes(stripped[0..4].try_into().ok()?) as usize;
+            lz4_decompress_block(&stripped[4..], uncomp_len)?
+        } else {
+            stripped
+        };
+
+        // 4. Read "version" string from top-level MessagePack map
+        let mut mpos = 0usize;
+        let hdr = *meta.get(mpos)?;
+        mpos += 1;
+        let pair_count = if (0x80..=0x8f).contains(&hdr) {
+            (hdr & 0x0f) as usize
+        } else if hdr == 0xde {
+            let hi = *meta.get(mpos)? as usize;
+            let lo = *meta.get(mpos + 1)? as usize;
+            mpos += 2;
+            (hi << 8) | lo
+        } else {
+            return None;
+        };
+
+        for _ in 0..pair_count {
+            let key = read_msgpack_str(&meta, &mut mpos)?;
+            if key == "version" {
+                let ver = read_msgpack_str(&meta, &mut mpos)?;
+                let trimmed = ver.trim().trim_start_matches('v');
+                if !trimmed.is_empty() {
+                    return Some(trimmed.to_string());
+                }
+                return None;
+            }
+            skip_msgpack_val(&meta, &mut mpos, 0)?;
+        }
+        return None;
+    }
+
+    None
+}
+
+/// Detects the installed Steam Roulette version from `steam-roulette.star`, falling back to saved state.
+pub fn detect_installed_plugin_version(
+    steam_path: &Path,
+    saved: Option<&crate::config::InstallState>,
+) -> Option<String> {
+    let star_path = steam_path
+        .join("millennium")
+        .join("plugins")
+        .join("steam-roulette.star");
+    if let Ok(bytes) = fs::read(&star_path) {
+        if let Some(ver) = parse_star_plugin_version(&bytes) {
+            return Some(ver);
+        }
+    }
+    saved
+        .filter(|s| PathBuf::from(&s.steam_path) == steam_path && !s.plugin_version.trim().is_empty())
+        .map(|s| s.plugin_version.trim().trim_start_matches('v').to_string())
+}
+
+/// Returns true when the installer bundles a strictly newer semver than the installed plugin.
+pub fn is_plugin_update_available(installed: Option<&str>, bundled: &str) -> bool {
+    let Some(inst_raw) = installed else {
+        return false;
+    };
+    let Ok(inst_ver) = Version::parse(inst_raw.trim().trim_start_matches('v')) else {
+        return false;
+    };
+    let Ok(bundled_ver) = Version::parse(bundled.trim().trim_start_matches('v')) else {
+        return false;
+    };
+    bundled_ver > inst_ver
+}
+
 pub fn parse_latest_release(json_str: &str) -> Result<ReleaseInfo, String> {
     let rel: GhRelease = serde_json::from_str(json_str)
         .map_err(|e| format!("Failed to parse GitHub release JSON: {e}"))?;
@@ -617,6 +880,21 @@ mod tests {
         assert!(!is_millennium_webhelper_hook(&non_hook));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_real_bundled_star_version_and_compares_updates() {
+        let embedded: &[u8] = include_bytes!("../../plugin/dist/steam-roulette.star");
+        let ver = parse_star_plugin_version(embedded)
+            .expect("bundled steam-roulette.star metadata should expose semver");
+        assert_eq!(ver, crate::config::PLUGIN_VERSION);
+
+        assert!(is_plugin_update_available(Some("1.0.0"), "1.1.0"));
+        assert!(is_plugin_update_available(Some("v1.0.0"), "1.1.0"));
+        assert!(!is_plugin_update_available(Some("1.1.0"), "1.1.0"));
+        assert!(!is_plugin_update_available(Some("1.2.0"), "1.1.0"));
+        assert!(!is_plugin_update_available(None, "1.1.0"));
+        assert_eq!(parse_star_plugin_version(b"not a star file"), None);
     }
 
     #[test]

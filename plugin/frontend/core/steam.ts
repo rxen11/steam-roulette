@@ -18,12 +18,14 @@ export interface SteamAppOverview {
 	review_percentage_without_bombs?: number;
 	review_score_with_bombs?: number;
 	review_percentage_with_bombs?: number;
+	store_tag?: number[];
+	xbox_controller_support?: number;
 	BIsOwned?: () => boolean;
 	BIsBorrowed?: () => boolean;
 	BIsModOrShortcut?: () => boolean;
 	BIsUnreleased?: () => boolean;
 	BHasStoreTag?: (tagId: number) => boolean;
-	GetStoreTags?: () => Set<number> | undefined;
+	GetStoreTags?: () => Set<number> | number[] | undefined;
 	GetLastTimePlayed?: () => number;
 	GetGameID?: () => string;
 }
@@ -193,14 +195,29 @@ function buildCoverUrls(app: SteamAppOverview): string[] {
 	return urls;
 }
 
-function hasFreeToPlayTag(app: SteamAppOverview): boolean {
+function readStoreTags(app: SteamAppOverview): number[] {
+	try {
+		const tags = app.GetStoreTags?.();
+		if (tags instanceof Set) {
+			return Array.from(tags);
+		}
+		if (Array.isArray(tags)) {
+			return tags.map(Number).filter(Number.isFinite);
+		}
+		if (Array.isArray(app.store_tag)) {
+			return app.store_tag.map(Number).filter(Number.isFinite);
+		}
+	} catch {
+		// Ignore
+	}
+	return [];
+}
+
+function hasFreeToPlayTag(app: SteamAppOverview, storeTags: readonly number[]): boolean {
+	if (storeTags.includes(STORE_TAG_FREE_TO_PLAY)) return true;
 	try {
 		if (typeof app.BHasStoreTag === 'function') {
 			return Boolean(app.BHasStoreTag(STORE_TAG_FREE_TO_PLAY));
-		}
-		const tags = app.GetStoreTags?.();
-		if (tags instanceof Set) {
-			return tags.has(STORE_TAG_FREE_TO_PLAY);
 		}
 	} catch {
 		// Ignore
@@ -257,6 +274,8 @@ export function readSteamLibraryGames(): GameEntry[] {
 		const gameId =
 			typeof app.GetGameID === 'function' ? String(app.GetGameID()) : String(app.appid);
 		const { reviewScore, reviewPercentage } = readReviewData(app);
+		const storeTags = readStoreTags(app);
+		const hasControllerSupport = (Number(app.xbox_controller_support) || 0) > 0;
 
 		result.push({
 			appid: app.appid,
@@ -271,7 +290,9 @@ export function readSteamLibraryGames(): GameEntry[] {
 			isModOrShortcut,
 			isHidden: hiddenIds.has(app.appid),
 			isUnreleased,
-			isFreeToPlay: hasFreeToPlayTag(app),
+			isFreeToPlay: hasFreeToPlayTag(app, storeTags),
+			storeTags,
+			hasControllerSupport,
 			reviewScore,
 			reviewPercentage,
 			coverUrls: buildCoverUrls(app),
@@ -313,6 +334,10 @@ export function executeSteamUrl(url: string, ownerWindow?: Window): boolean {
 
 export function openStorePage(appid: number, ownerWindow?: Window): void {
 	executeSteamUrl(`steam://store/${Number(appid)}`, ownerWindow);
+}
+
+export function openLibraryPage(appid: number, ownerWindow?: Window): void {
+	executeSteamUrl(`steam://nav/games/details/${Number(appid)}`, ownerWindow);
 }
 
 export function launchOrInstallGame(

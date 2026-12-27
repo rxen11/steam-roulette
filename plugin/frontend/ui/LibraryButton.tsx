@@ -53,12 +53,14 @@ function LibraryTriggerButton({ compact, onClick }: { compact: boolean; onClick:
 	const lang = resolveLanguage(settings.language, steamLang);
 	const s = getStrings(lang);
 
+	const tooltip = settings.hotkeyEnabled ? s.buttonTooltip : s.pluginTitle;
+
 	return (
 		<button
 			type="button"
 			className={`sr-lib-btn ${compact ? 'sr-lib-btn--compact' : ''}`}
-			title={s.buttonTooltip}
-			aria-label={s.buttonTooltip}
+			title={tooltip}
+			aria-label={tooltip}
 			onClick={onClick}
 		>
 			<RouletteIcon />
@@ -213,6 +215,22 @@ export function attachToLibraryWindow(doc: Document): () => void {
 		scanAndMount();
 	});
 
+	// Global Steam desktop hotkey: Alt+R (uses physical key code so RU and EN layouts work identically)
+	const onGlobalKeyDown = (ev: KeyboardEvent) => {
+		if (!getSettings().hotkeyEnabled) return;
+		if (ev.repeat || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+		if (ev.code !== 'KeyR') return;
+		const target = ev.target as HTMLElement | null;
+		const tag = target?.tagName;
+		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+			return;
+		}
+		ev.preventDefault();
+		ev.stopPropagation();
+		openModal(false);
+	};
+	win.addEventListener('keydown', onGlobalKeyDown, true);
+
 	const observer = new MutationObserver(scheduleScan);
 	observer.observe(doc.body, { childList: true, subtree: true });
 	scanAndMount();
@@ -220,6 +238,7 @@ export function attachToLibraryWindow(doc: Document): () => void {
 	return () => {
 		if (activeMainWindowOpener) activeMainWindowOpener = null;
 		if (activeMainSettingsOpener) activeMainSettingsOpener = null;
+		win.removeEventListener('keydown', onGlobalKeyDown, true);
 		unsubSettings();
 		observer.disconnect();
 		if (timer !== null) clearTimeout(timer);

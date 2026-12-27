@@ -11,12 +11,16 @@ use config::{
     has_other_millennium_addons, load_install_state, save_install_state, InstallState, PLUGIN_ID,
     PLUGIN_VERSION,
 };
-use i18n::{format_newer_version_warning, texts, Lang};
+use i18n::{
+    format_btn_update, format_done_update_msg, format_explain_update, format_hero_subtitle,
+    format_newer_version_warning, format_plugin_present, format_plugin_update_row, texts, Lang,
+};
 use millennium::{
-    compute_sha256_hex, constant_time_eq_hex, detect_millennium, detect_steam_roulette,
-    extract_and_verify_millennium, install_plugin_star, is_newer_than_verified,
-    parse_latest_release, parse_sha256_file, uninstall_millennium_files, uninstall_plugin_star,
-    LAST_VERIFIED_VERSION, MILLENNIUM_RELEASES_LATEST_API,
+    compute_sha256_hex, constant_time_eq_hex, detect_installed_plugin_version, detect_millennium,
+    detect_steam_roulette, extract_and_verify_millennium, install_plugin_star,
+    is_newer_than_verified, is_plugin_update_available, parse_latest_release, parse_sha256_file,
+    uninstall_millennium_files, uninstall_plugin_star, LAST_VERIFIED_VERSION,
+    MILLENNIUM_RELEASES_LATEST_API,
 };
 use std::path::PathBuf;
 use std::ptr;
@@ -120,9 +124,11 @@ const COL_DANGER_TEXT: COLORREF = rgb(232, 114, 114);
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum UiPhase {
     ReadyInstall,
+    ReadyUpdate,
     ReadyUninstall,
     Working,
     FinishedInstall,
+    FinishedUpdate,
     FinishedUninstall,
 }
 
@@ -136,6 +142,7 @@ struct ProgressUpdate {
 struct DoneOutcome {
     success: bool,
     installed_now: bool,
+    was_update: bool,
     message: String,
 }
 
@@ -146,6 +153,8 @@ struct AppState {
     steam_path: Option<PathBuf>,
     has_millennium: bool,
     has_plugin: bool,
+    installed_plugin_version: Option<String>,
+    update_available: bool,
     we_installed_millennium: bool,
     phase: UiPhase,
     progress_pct: u32,
@@ -180,6 +189,16 @@ impl AppState {
         if let Some(ref sp) = self.steam_path {
             self.has_millennium = detect_millennium(sp);
             self.has_plugin = detect_steam_roulette(sp);
+            self.installed_plugin_version = if self.has_plugin {
+                detect_installed_plugin_version(sp, saved.as_ref())
+            } else {
+                None
+            };
+            self.update_available = self.has_plugin
+                && is_plugin_update_available(
+                    self.installed_plugin_version.as_deref(),
+                    PLUGIN_VERSION,
+                );
             self.we_installed_millennium = saved
                 .as_ref()
                 .map(|s| s.installed_millennium && PathBuf::from(&s.steam_path) == *sp)
@@ -188,14 +207,19 @@ impl AppState {
         } else {
             self.has_millennium = false;
             self.has_plugin = false;
+            self.installed_plugin_version = None;
+            self.update_available = false;
             self.we_installed_millennium = false;
         }
 
         if self.phase != UiPhase::Working
             && self.phase != UiPhase::FinishedInstall
+            && self.phase != UiPhase::FinishedUpdate
             && self.phase != UiPhase::FinishedUninstall
         {
-            self.phase = if self.has_plugin {
+            self.phase = if self.has_plugin && self.update_available {
+                UiPhase::ReadyUpdate
+            } else if self.has_plugin {
                 UiPhase::ReadyUninstall
             } else {
                 UiPhase::ReadyInstall
@@ -260,6 +284,17 @@ impl AppState {
                     );
                     ShowWindow(self.btn_secondary, SW_HIDE);
                 }
+                UiPhase::ReadyUpdate => {
+                    let upd = format_btn_update(self.lang);
+                    let pw = to_wide(&upd);
+                    SetWindowTextW(self.btn_primary, pw.as_ptr());
+                    EnableWindow(self.btn_primary, if valid_steam { 1 } else { 0 });
+
+                    let sw = to_wide(t.btn_uninstall);
+                    SetWindowTextW(self.btn_secondary, sw.as_ptr());
+                    ShowWindow(self.btn_secondary, SW_SHOW);
+                    EnableWindow(self.btn_secondary, if valid_steam { 1 } else { 0 });
+                }
                 UiPhase::ReadyUninstall => {
                     let pw = to_wide(t.btn_uninstall);
                     SetWindowTextW(self.btn_primary, pw.as_ptr());
@@ -276,7 +311,7 @@ impl AppState {
                     EnableWindow(self.btn_primary, 0);
                     ShowWindow(self.btn_secondary, SW_HIDE);
                 }
-                UiPhase::FinishedInstall => {
+                UiPhase::FinishedInstall | UiPhase::FinishedUpdate => {
                     let pw = to_wide(t.btn_launch_steam);
                     SetWindowTextW(self.btn_primary, pw.as_ptr());
                     EnableWindow(self.btn_primary, 1);
@@ -357,12 +392,14 @@ fn send_done(
     slot: &Arc<Mutex<Option<DoneOutcome>>>,
     success: bool,
     installed_now: bool,
+    was_update: bool,
     msg: String,
 ) {
     if let Ok(mut guard) = slot.lock() {
         *guard = Some(DoneOutcome {
             success,
             installed_now,
+            was_update,
             message: msg,
         });
     }
@@ -408,7 +445,7 @@ fn ensure_steam_closed_confirmed(
     }
 }
 
-fn start_install_worker(state: &mut AppState, plugin_only_override: bool) {
+fn start_install_worker(state: &mut AppState, plugin_only_override: bool, is_update: bool) {
     let Some(steam_path) = state.steam_path.clone() else {
         let t = texts(state.lang);
         msgbox_error(state.hwnd, t.err_title, t.err_no_steam);
@@ -451,6 +488,8 @@ fn start_install_worker(state: &mut AppState, plugin_only_override: bool) {
     state.progress_pct = 5;
     state.status_line = if need_millennium {
         t.step_checking_release.to_string()
+    } else if is_update {
+        t.step_updating_plugin.to_string()
     } else {
         t.step_installing_plugin.to_string()
     };
@@ -531,7 +570,16 @@ fn start_install_worker(state: &mut AppState, plugin_only_override: bool) {
                 ensure_steam_closed_confirmed(hwnd, &steam_path, lang)?;
             }
 
-            send_progress(hwnd, &prog_slot, 90, t.step_installing_plugin);
+            send_progress(
+                hwnd,
+                &prog_slot,
+                90,
+                if is_update {
+                    t.step_updating_plugin
+                } else {
+                    t.step_installing_plugin
+                },
+            );
             install_plugin_star(&steam_path, EMBEDDED_PLUGIN_STAR).map_err(Some)?;
             let cfg_path = steam_path.join("millennium").join("config").join("config.json");
             enable_plugin_in_config(&cfg_path, PLUGIN_ID).map_err(Some)?;
@@ -552,17 +600,22 @@ fn start_install_worker(state: &mut AppState, plugin_only_override: bool) {
             };
             let _ = save_install_state(&new_state);
 
-            send_progress(hwnd, &prog_slot, 100, t.done_install_msg);
-            Ok(Some(t.done_install_msg.to_string()))
+            let done_msg = if is_update {
+                format_done_update_msg(lang)
+            } else {
+                t.done_install_msg.to_string()
+            };
+            send_progress(hwnd, &prog_slot, 100, &done_msg);
+            Ok(Some(done_msg))
         })();
 
         match result {
-            Ok(Some(msg)) => send_done(hwnd, &done_slot, true, true, msg),
-            Ok(None) => send_done(hwnd, &done_slot, false, false, t.cancelled_msg.to_string()),
-            Err(None) => send_done(hwnd, &done_slot, false, false, t.cancelled_msg.to_string()),
+            Ok(Some(msg)) => send_done(hwnd, &done_slot, true, true, is_update, msg),
+            Ok(None) => send_done(hwnd, &done_slot, false, false, false, t.cancelled_msg.to_string()),
+            Err(None) => send_done(hwnd, &done_slot, false, false, false, t.cancelled_msg.to_string()),
             Err(Some(err)) => {
                 msgbox_error(hwnd, t.err_title, &err);
-                send_done(hwnd, &done_slot, false, false, err);
+                send_done(hwnd, &done_slot, false, false, false, err);
             }
         }
     });
@@ -645,11 +698,11 @@ fn start_uninstall_worker(state: &mut AppState) {
         })();
 
         match result {
-            Ok(msg) => send_done(hwnd, &done_slot, true, false, msg),
-            Err(None) => send_done(hwnd, &done_slot, false, false, t.cancelled_msg.to_string()),
+            Ok(msg) => send_done(hwnd, &done_slot, true, false, false, msg),
+            Err(None) => send_done(hwnd, &done_slot, false, false, false, t.cancelled_msg.to_string()),
             Err(Some(err)) => {
                 msgbox_error(hwnd, t.err_title, &err);
-                send_done(hwnd, &done_slot, false, false, err);
+                send_done(hwnd, &done_slot, false, false, false, err);
             }
         }
     });
@@ -892,7 +945,7 @@ unsafe fn draw_owner_button(state: &AppState, dis: &DRAWITEMSTRUCT) {
                     };
                     (f, f, COL_TEXT_BRIGHT)
                 }
-                UiPhase::FinishedInstall => {
+                UiPhase::FinishedInstall | UiPhase::FinishedUpdate => {
                     let f = if pressed {
                         COL_SAGE_BTN_DOWN
                     } else if hovered {
@@ -1068,9 +1121,11 @@ unsafe fn paint_window(state: &AppState) {
 
     let hero_title = match state.phase {
         UiPhase::ReadyInstall => t.hero_ready_install,
+        UiPhase::ReadyUpdate => t.hero_ready_update,
         UiPhase::ReadyUninstall => t.hero_ready_uninstall,
         UiPhase::Working => t.hero_working,
         UiPhase::FinishedInstall => t.hero_done_install,
+        UiPhase::FinishedUpdate => t.hero_done_update,
         UiPhase::FinishedUninstall => t.hero_done_uninstall,
     };
 
@@ -1099,7 +1154,8 @@ unsafe fn paint_window(state: &AppState) {
         right: content_r - s(76),
         bottom: s(58),
     };
-    let sub_w = to_wide(t.hero_subtitle);
+    let sub_str = format_hero_subtitle(state.lang);
+    let sub_w = to_wide(&sub_str);
     DrawTextW(
         hdc,
         sub_w.as_ptr(),
@@ -1175,25 +1231,25 @@ unsafe fn paint_window(state: &AppState) {
     let l1_w = to_wide(t.label_plugin);
     DrawTextW(hdc, l1_w.as_ptr(), -1, &mut r1_l, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    SetTextColor(
-        hdc,
-        if state.has_plugin {
-            COL_SAGE
-        } else {
-            COL_TEXT_MAIN
-        },
-    );
+    let (plugin_val_col, plugin_val_str) = if state.has_plugin && state.update_available {
+        let from_ver = state.installed_plugin_version.as_deref().unwrap_or("1.0.0");
+        (COL_BRASS_TEXT, format_plugin_update_row(from_ver))
+    } else if state.has_plugin {
+        (
+            COL_SAGE,
+            format_plugin_present(state.lang, state.installed_plugin_version.as_deref()),
+        )
+    } else {
+        (COL_TEXT_MAIN, t.val_plugin_missing.to_string())
+    };
+    SetTextColor(hdc, plugin_val_col);
     let mut r1_v = RECT {
         left: col_val_x,
         top: row1_y,
         right: content_r,
         bottom: row1_y + s(20),
     };
-    let v1_w = to_wide(if state.has_plugin {
-        t.val_plugin_present
-    } else {
-        t.val_plugin_missing
-    });
+    let v1_w = to_wide(&plugin_val_str);
     DrawTextW(hdc, v1_w.as_ptr(), -1, &mut r1_v, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     SetTextColor(hdc, COL_TEXT_MUTED);
@@ -1240,8 +1296,16 @@ unsafe fn paint_window(state: &AppState) {
     let note_bot = s(292);
     SelectObject(hdc, state.font_body as _);
     SetTextColor(hdc, COL_TEXT_MAIN);
+    let explain_owned: String;
     let explain = match state.phase {
-        UiPhase::FinishedInstall | UiPhase::FinishedUninstall => state.status_line.as_str(),
+        UiPhase::FinishedInstall | UiPhase::FinishedUpdate | UiPhase::FinishedUninstall => {
+            state.status_line.as_str()
+        }
+        UiPhase::ReadyUpdate => {
+            let from_ver = state.installed_plugin_version.as_deref().unwrap_or("1.0.0");
+            explain_owned = format_explain_update(state.lang, from_ver);
+            explain_owned.as_str()
+        }
         UiPhase::ReadyUninstall => t.explain_installed,
         _ => {
             if state.has_millennium {
@@ -1268,7 +1332,7 @@ unsafe fn paint_window(state: &AppState) {
         bottom: bar_bot - s(1),
     };
     let accent_col = match state.phase {
-        UiPhase::FinishedInstall | UiPhase::FinishedUninstall => COL_SAGE,
+        UiPhase::FinishedInstall | UiPhase::FinishedUpdate | UiPhase::FinishedUninstall => COL_SAGE,
         _ => COL_BRASS,
     };
     let acc_br = CreateSolidBrush(accent_col);
@@ -1287,6 +1351,7 @@ unsafe fn paint_window(state: &AppState) {
     let show_bar = state.phase == UiPhase::Working
         || (!state.status_line.is_empty()
             && state.phase != UiPhase::FinishedInstall
+            && state.phase != UiPhase::FinishedUpdate
             && state.phase != UiPhase::FinishedUninstall);
     if show_bar {
         SelectObject(hdc, state.font_small as _);
@@ -1386,9 +1451,10 @@ unsafe extern "system" fn wnd_proc(
                     state.sync_controls();
                 }
                 ID_BTN_PRIMARY => match state.phase {
-                    UiPhase::ReadyInstall => start_install_worker(state, false),
+                    UiPhase::ReadyInstall => start_install_worker(state, false, false),
+                    UiPhase::ReadyUpdate => start_install_worker(state, true, true),
                     UiPhase::ReadyUninstall => start_uninstall_worker(state),
-                    UiPhase::FinishedInstall => {
+                    UiPhase::FinishedInstall | UiPhase::FinishedUpdate => {
                         if let Some(ref sp) = state.steam_path {
                             let _ = launch_steam(sp);
                         }
@@ -1400,8 +1466,9 @@ unsafe extern "system" fn wnd_proc(
                     UiPhase::Working => {}
                 },
                 ID_BTN_SECONDARY => match state.phase {
-                    UiPhase::ReadyUninstall => start_install_worker(state, true),
-                    UiPhase::FinishedInstall => {
+                    UiPhase::ReadyUpdate => start_uninstall_worker(state),
+                    UiPhase::ReadyUninstall => start_install_worker(state, true, false),
+                    UiPhase::FinishedInstall | UiPhase::FinishedUpdate => {
                         DestroyWindow(hwnd);
                     }
                     _ => {}
@@ -1423,10 +1490,12 @@ unsafe extern "system" fn wnd_proc(
         WM_APP_DONE => {
             let done = state.pending_done.lock().ok().and_then(|mut g| g.take());
             if let Some(outcome) = done {
-                state.status_line = outcome.message;
                 if outcome.success {
+                    state.status_line = outcome.message;
                     state.progress_pct = 100;
-                    state.phase = if outcome.installed_now {
+                    state.phase = if outcome.installed_now && outcome.was_update {
+                        UiPhase::FinishedUpdate
+                    } else if outcome.installed_now {
                         UiPhase::FinishedInstall
                     } else {
                         UiPhase::FinishedUninstall
@@ -1434,12 +1503,9 @@ unsafe extern "system" fn wnd_proc(
                     state.refresh_detection();
                 } else {
                     state.progress_pct = 0;
-                    state.phase = if state.has_plugin {
-                        UiPhase::ReadyUninstall
-                    } else {
-                        UiPhase::ReadyInstall
-                    };
+                    state.phase = UiPhase::ReadyInstall;
                     state.refresh_detection();
+                    state.status_line = outcome.message;
                 }
                 state.sync_controls();
             }
@@ -1657,6 +1723,8 @@ fn main() {
             steam_path: detect_steam_path(),
             has_millennium: false,
             has_plugin: false,
+            installed_plugin_version: None,
+            update_available: false,
             we_installed_millennium: false,
             phase: UiPhase::ReadyInstall,
             progress_pct: 0,

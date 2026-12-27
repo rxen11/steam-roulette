@@ -246,6 +246,32 @@ function SteamSettingsPage() {
 
 				<div className="sr-sp-row">
 					<div className="sr-sp-row-info">
+						<div className="sr-sp-row-label">{s.settingHotkeyLabel}</div>
+						<div className="sr-sp-row-desc">{s.settingHotkeyDesc}</div>
+					</div>
+					<div className="sr-sp-row-ctrl">
+						<SteamSettingsToggle
+							checked={settings.hotkeyEnabled}
+							onChange={(val) => updateSetting('hotkeyEnabled', val)}
+						/>
+					</div>
+				</div>
+
+				<div className="sr-sp-row">
+					<div className="sr-sp-row-info">
+						<div className="sr-sp-row-label">{s.settingInstalledOnlyLabel}</div>
+						<div className="sr-sp-row-desc">{s.settingInstalledOnlyDesc}</div>
+					</div>
+					<div className="sr-sp-row-ctrl">
+						<SteamSettingsToggle
+							checked={settings.installedOnly}
+							onChange={(val) => updateSetting('installedOnly', val)}
+						/>
+					</div>
+				</div>
+
+				<div className="sr-sp-row">
+					<div className="sr-sp-row-info">
 						<div className="sr-sp-row-label">{s.settingOpenNowLabel}</div>
 						<div className="sr-sp-row-desc">{s.settingOpenNowDesc}</div>
 					</div>

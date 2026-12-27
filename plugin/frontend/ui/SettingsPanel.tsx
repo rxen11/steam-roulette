@@ -43,6 +43,24 @@ export function SettingsPanel() {
 				/>
 			</Field>
 
+			<Field label={s.settingHotkeyLabel} description={s.settingHotkeyDesc} bottomSeparator="standard">
+				<Toggle
+					value={settings.hotkeyEnabled}
+					onChange={(val) => updateSetting('hotkeyEnabled', Boolean(val))}
+				/>
+			</Field>
+
+			<Field
+				label={s.settingInstalledOnlyLabel}
+				description={s.settingInstalledOnlyDesc}
+				bottomSeparator="standard"
+			>
+				<Toggle
+					value={settings.installedOnly}
+					onChange={(val) => updateSetting('installedOnly', Boolean(val))}
+				/>
+			</Field>
+
 			<Field label={s.settingReviewLabel} description={s.settingReviewDesc} bottomSeparator="standard">
 				<DialogButton onClick={cycleReviewTier} style={{ minWidth: '156px' }}>
 					{getReviewTierLabel(settings.minReviewTier, s)}
